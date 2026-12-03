@@ -2,7 +2,7 @@
 name: iago-cotizacion
 description: >-
   Use when producing a client quote (cotización) that will be signed, invoiced and paid:
-  a priced, foliated, formal document in the iaGO Señal brand, as PDF and DOCX.
+  a priced, foliated, formal document in the IAGO Señal brand, as PDF and DOCX.
   Not when drafting an unpriced proposal or scoping document (use /iago-proposal), nor
   when the client asks for a budget range in a mail (answer in the mail).
 ---
@@ -44,7 +44,7 @@ Ask for whatever is missing before writing a line. Nothing below may be invented
 4. **Build.** `python scripts/build.py --src {fuente}/cotizacion --out {fuente}/cotizacion.html --title "…"`.
    The build refuses: a missing folio or full date, a brand name where a legal entity must be, amounts that
    do not add up (lines → subtotals → total → prose), a leftover placeholder, an internal code.
-5. **PDF.** `node scripts/pdf.mjs --src {fuente}/cotizacion.html --out {out}/4-entregado/{YYYYMMDD}-{cliente}-cotizacion-{tipo}.pdf --footer "iaGO × {Cliente} · {folio} · {tema}" --max 3`.
+5. **PDF.** `node scripts/pdf.mjs --src {fuente}/cotizacion.html --out {out}/4-entregado/{YYYYMMDD}-{cliente}-cotizacion-{tipo}.pdf --footer "IAGO × {Cliente} · {folio} · {tema}" --max 3`.
    Over three pages → cut text, never shrink type below the print sheet's sizes.
 6. **DOCX.** `python scripts/print_docx.py --src … --out …docx --footer "…"`. Fonts embed from `assets/fonts/`.
    Verify through Word: `python scripts/word2pdf.py in.docx out.pdf` then `python scripts/rasterize.py out.pdf dir 70`
@@ -64,7 +64,7 @@ Ask for whatever is missing before writing a line. Nothing below may be invented
 - Amounts: MXN without IVA in the table, «más IVA» in prose; one rate for the same unit everywhere
   (a week on site costs the same in August and in November).
 - Payment: amount + trigger + date per payment; «contra factura, por transferencia a la cuenta de la sección 06».
-- Viáticos: traslados y hospedaje a costo con aprobación previa; **alimentos por cuenta de iaGO**.
+- Viáticos: traslados y hospedaje a costo con aprobación previa; **alimentos por cuenta de IAGO**.
 - Bank block: razón social, RFC, domicilio fiscal, banco, cuenta, CLABE, SWIFT, contacto. Then two acceptance columns.
 
 ## Boundaries

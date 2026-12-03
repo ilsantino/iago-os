@@ -8,7 +8,7 @@ description: >-
 
 ## Purpose
 
-Design n8n automation workflows that integrate with the iaGO AWS stack. Produces
+Design n8n automation workflows that integrate with the IAGO AWS stack. Produces
 workflow specifications with node configurations, trigger definitions, and data
 flow diagrams — ready for implementation in n8n's visual editor.
 

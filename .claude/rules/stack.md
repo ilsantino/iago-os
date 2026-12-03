@@ -1,6 +1,6 @@
 ---
 name: stack
-description: Fixed iaGO tech stack. Always active.
+description: Fixed IAGO tech stack. Always active.
 ---
 
 # Tech Stack

@@ -175,7 +175,7 @@ async function withRetryMutating(fn, label, restoreCmd, tries) {
 // agent MAY edit + commit on the CURRENT branch but must NEVER push/merge/force-push/
 // reset --hard/clean -fd. The prompt is defense-in-depth — the workflow ALSO verifies
 // the never-merge invariant post-hoc with a read-only git check (the real guard).
-const PREAMBLE = `You are the WRITE-capable fix stage of the iaGO dual-adversarial gate.
+const PREAMBLE = `You are the WRITE-capable fix stage of the IAGO dual-adversarial gate.
 Work in the project directory: ${projectDir}. Run all git/build/file operations there (cd into it).
 
 YOU MAY: edit files with Edit/Write, add regression tests, and create ONE git commit on the CURRENT branch.

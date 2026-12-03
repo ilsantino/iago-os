@@ -1,4 +1,4 @@
-# `runtime/` — iaGO-OS v2 Daemon (MWP L2 Stage Contract)
+# `runtime/` — IAGO-OS v2 Daemon (MWP L2 Stage Contract)
 
 **Stage:** iago-os v2 daemon build (Phase 1+).
 **Layer:** L2 — stage contract. Reads after L0 (`CLAUDE.md`) and L1 (`.iago/CONTEXT.md`).
@@ -28,7 +28,7 @@ This directory is where the v2 daemon implementation lives. Nothing here is gene
 
 ## Process
 
-Each phase of v2 daemon build runs through the standard iaGO pipeline (`scripts/execute-pipeline.sh`) via `/iago-execute`:
+Each phase of v2 daemon build runs through the standard IAGO pipeline (`scripts/execute-pipeline.sh`) via `/iago-execute`:
 
 1. **Plan** — Write phase plans to `.iago/plans/feature-v2-<phase-slug>/NN.md` via `/iago-plan --feature`
 2. **Stress test** — Pipeline step 0 (skipped if plan already contains `## Stress Test` section)

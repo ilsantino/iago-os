@@ -1,4 +1,4 @@
-# ~/Developer — iaGO development root (read first)
+# ~/Developer — IAGO development root (read first)
 
 One folder per git repo, named exactly like the repo on GitHub. Code, tests, technical docs and the
 project's development context (`.iago/`) live here. Everything a client could receive or has sent lives in
@@ -16,10 +16,10 @@ Google Drive under `My Drive/IAGO/Projects/<Project>/`. Nothing is duplicated be
 | `valorarrend-web/` | bas-labs | Valorarrend — site | `Projects/Valorarrend/` |
 | `vantek-web/` | bas-labs | Vantek — cancelería marketing site | `Projects/Vantek/` |
 | `palazuelos-erp-discovery/`, `palazuelos-web/` | ilsantino, bas-labs | Grupo Palazuelos — ERP discovery (text repo) + site | `Projects/Palazuelos/` |
-| `recibia/` | ilsantino (private, pushed 2026-10-29) | Recibia — iaGO's own product (digital receipts) | `Projects/Recibia/` |
+| `recibia/` | ilsantino (private, pushed 2026-10-29) | Recibia — IAGO's own product (digital receipts) | `Projects/Recibia/` |
 | `iago-os/` | ilsantino (public) | The delivery system: skills, agents, rules, templates, hooks, `home/` (this machine's Claude config) | `Company/` |
-| `iago-web/` | bas-labs (PRs → `main`; the `iago-web-qc` model was retired 2026-09-06) | iaGO website | `Company/web/`, brand in `Company/brand/` |
-| `iago-management/` | bas-labs | iaGO management dashboard (last commit 2026-08-27) | `Company/` |
+| `iago-web/` | bas-labs (PRs → `main`; the `iago-web-qc` model was retired 2026-09-06) | IAGO website | `Company/web/`, brand in `Company/brand/` |
+| `iago-management/` | bas-labs | IAGO management dashboard (last commit 2026-08-27) | `Company/` |
 | `academics/` | bas-labs | Academics — ERP module for educational institutions (last commit 2026-08-07) | — |
 | `obsidian-brain/` | ilsantino | Claude's memory vault (sessions, decisions, people, concepts). Edit via the Obsidian MCP only | — |
 
@@ -42,7 +42,7 @@ Dormant, not cloned (clones removed 2026-10-29; `gh repo clone <org>/<repo> ~/De
 | Code, tests, technical docs | the repo (`src/`, `docs/`) |
 | Plans, STATE, ROADMAP, runbooks, agent briefs, technical research, decisions | `<repo>/.iago/` (taxonomy: `iago-os/.iago/README.md`) |
 | Deliverable and its build sources (scripts, `_src/`, fonts, assets, QA renders) | Drive `Projects/<P>/deliverables/<YYYY-MM>-<slug>/`, sources next to the export. Never in a repo: repos hold only the product |
-| Received documents, contracts, proposals, meeting notes, business research, brand, media | Drive `Projects/<P>/` (`received/`, `deliverables/` with an index README, `meetings/` as `YYYY-MM-DD-slug-notes-es`, `research/`, `internal/` for iaGO-only material, `brand/`, `media/{assets,captures,demos,_source}/`; `clients/<C>/…` when a product has several clients). Conventions and template: Drive `Projects/README.md`, `Company/templates/drive-project/` |
+| Received documents, contracts, proposals, meeting notes, business research, brand, media | Drive `Projects/<P>/` (`received/`, `deliverables/` with an index README, `meetings/` as `YYYY-MM-DD-slug-notes-es`, `research/`, `internal/` for IAGO-only material, `brand/`, `media/{assets,captures,demos,_source}/`; `clients/<C>/…` when a product has several clients). Conventions and template: Drive `Projects/README.md`, `Company/templates/drive-project/` |
 | Company docs, decks, legal, brand | Drive `Company/`; marketing content → `Content/`; corpora and courses → `Reference/` |
 | Secrets | 1Password → gitignored `.env` in the repo. Never in Drive, never in git |
 | Session digests, cross-project decisions, people | `obsidian-brain/` via the Obsidian MCP |
@@ -59,5 +59,5 @@ Sidebar Favorites, in order: **Developer** (this folder) · **Projects** (Drive 
 whole company tree) · **Personal** (`My Drive/Personal/` in the santiago@iagoag.com Drive, since 2026-10-28; the gmail Drive is a legacy archive) · **Downloads**, then Applications and Desktop. No
 per-project favorites: lowercase `rsf`, `munet-web` are repos here; Capitalized `RSF`, `Munet` are Drive project folders.
 Path bar is on (View → Show Path Bar) so any window says where it is.
-Colours (reset 2026-10-28 evening): folders are uncoloured by default. Only three carry a colour, all in Drive: **blue** = every `deliverables/` folder (what iaGO sent: decks, proposals, cotizaciones, guides), **orange** = every `received/` folder (what the client sent), **green** = `My Drive/Personal/`. No colour on projects, Company, Content, Reference or repos; no Finder tags (sidebar Tags list emptied). A new `deliverables/` or `received/` folder gets its colour when created (`update_file folderColorRgb` #4986e7 / #ff7537); nothing else is ever recoloured. Full guide: Drive `IAGO/README.md` and
+Colours (reset 2026-10-28 evening): folders are uncoloured by default. Only three carry a colour, all in Drive: **blue** = every `deliverables/` folder (what IAGO sent: decks, proposals, cotizaciones, guides), **orange** = every `received/` folder (what the client sent), **green** = `My Drive/Personal/`. No colour on projects, Company, Content, Reference or repos; no Finder tags (sidebar Tags list emptied). A new `deliverables/` or `received/` folder gets its colour when created (`update_file folderColorRgb` #4986e7 / #ff7537); nothing else is ever recoloured. Full guide: Drive `IAGO/README.md` and
 Drive `Company/internal/2026-10-filesystem/2026-10-28-filesystem-architecture.md`.

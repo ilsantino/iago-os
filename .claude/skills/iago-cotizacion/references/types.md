@@ -37,7 +37,7 @@ The Absara pattern (COT-ABSARA-001-2025). A one-time setup and a monthly amount 
 - Sections: 01 Objeto · 02 Alcance (entregables del setup; exclusiones) · 03 Inversión (Setup, pago único;
   Mensualidad: fixed part + variable part with its rule; «Total año 1») · 04 Condiciones (SLA: uptime, horario,
   tiempos de respuesta por severidad, compensación; facturación del setup a la firma y de la mensualidad
-  mes vencido; mora; garantía; propiedad: código de iaGO, datos del cliente; terminación; vigencia 12 meses,
+  mes vencido; mora; garantía; propiedad: código de IAGO, datos del cliente; terminación; vigencia 12 meses,
   renovación) · 05 Datos de facturación y pago.
 - The variable part states the metric (usuarios activos, mensajes), the price per unit and when the
   adjustment is notified (first two business days of the month, with the invoice).

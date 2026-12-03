@@ -1,8 +1,8 @@
-# Design of an iaGO cotización
+# Design of an IAGO cotización
 
-Reference of the `iago-cotizacion` skill. The quote wears the 2026 iaGO identity (Señal) as
+Reference of the `iago-cotizacion` skill. The quote wears the 2026 IAGO identity (Señal) as
 implemented on `bas-labs/iago-web`, branch `feat/rebrand` (`docs/BRAND.md`, `src/styles/tokens.css`).
-Never a client's document brand: the quote is iaGO's paper.
+Never a client's document brand: the quote is IAGO's paper.
 
 ## Palette (light theme, the only one for print)
 
@@ -34,8 +34,8 @@ the site; for a PDF it is fine.
 
 ## The mark
 
-The final iaGO logo lives in `C:\development\iago-web\workspace\deliverables6-09-logo-final\` (Santiago,
-16-oct-2026: the only source for the iaGO logo, in every project). The quote uses the **horizontal** variant,
+The final IAGO logo lives in `C:\development\iago-web\workspace\deliverables6-09-logo-final\` (Santiago,
+16-oct-2026: the only source for the IAGO logo, in every project). The quote uses the **horizontal** variant,
 `png-transparent/iago-logo-horizontal-light.png`: the IAGO wordmark with «ΛGENCY GROUP» letter-spaced across
 the full width of the mark. A copy trimmed to its ink is `assets/iago-logo-horizontal-light.png`; `build.py`
 embeds it as a data URI, 46 mm wide in the header's left; the DOCX takes the same PNG. The earlier
@@ -51,7 +51,7 @@ radius. No client logo on the quote.
 - Sections separated by a hairline; eyebrow number above a Jost claim.
 - Tables: mono caps header with an Obsidiana bottom rule; rows with hairlines; first column mono Piedra;
   amounts right-aligned; subtotal rows on Surface; total row on Surface-2 with Obsidiana top and bottom rules.
-- Footer, every page: «iaGO × {Cliente} · {folio} · {tema}» left, «n / N» right, mono 7 pt Piedra.
+- Footer, every page: «IAGO × {Cliente} · {folio} · {tema}» left, «n / N» right, mono 7 pt Piedra.
 - Acceptance: two columns, Obsidiana top rule, Jade eyebrow, two hairlined lines each.
 
 ## Print sheet

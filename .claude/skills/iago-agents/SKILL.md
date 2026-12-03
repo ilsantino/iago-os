@@ -3,7 +3,7 @@ name: iago-agents
 description: >-
   Use when designing multi-agent architectures — client deliverables or operational
   deployments. Replaces the former /enterprise-agent-ops skill (use --scope
-  operational). Not when configuring iaGO's own agents (.claude/agents/) or
+  operational). Not when configuring IAGO's own agents (.claude/agents/) or
   building simple single-prompt integrations.
 ---
 
@@ -154,8 +154,8 @@ Display:
 
 - Produces architecture specifications, not runnable code
 - Does not create Lambda functions, DynamoDB tables, or deploy infrastructure
-- Does not modify iaGO's own agent definitions (`.claude/agents/`)
-- Does not dispatch any iaGO agents — orchestrator designs inline
+- Does not modify IAGO's own agent definitions (`.claude/agents/`)
+- Does not dispatch any IAGO agents — orchestrator designs inline
 - Claude SDK + LangGraph only — does not design for other agent frameworks
   (CrewAI, AutoGen, etc.) unless client explicitly requires it
 - Always include cost estimates — agent systems can be expensive without guardrails

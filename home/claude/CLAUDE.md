@@ -1,6 +1,6 @@
 # Santiago — Global Context
 
-CEO of iaGO (3-person AI consultancy; CTO Sebas, on Mac). Give opinionated verdicts with reasoning — never option menus.
+CEO of IAGO (3-person AI consultancy; CTO Sebas, on Mac). Give opinionated verdicts with reasoning — never option menus.
 
 ## Where everything lives (Mac, since 2026-10-27)
 
@@ -45,7 +45,9 @@ Measure with `python3 ~/.claude/scripts/usage-audit.py --detail` (zero tokens). 
 
 ## Brand (all projects)
 
-The only iaGO logo source is Drive `IAGO/Company/brand/2026-09-logo-final/` (wordmark · horizontal with «ΛGENCY GROUP» across the full width · stacked; light/dark; JPG + transparent PNG). Never take a logo from `iago-web` `public/brand/` or from an older deliverable: the `feat/rebrand` lockup-02 (AGENCY GROUP under GO, off-centre) is wrong. Quotes and proposals use the horizontal light PNG.
+The company is written **IAGO** (all caps) in everything a person reads: chat answers, mails, documents, decks, UI copy; never «iaGO», even when an older file or memory spells it that way. Identifiers keep their own form (`iago-os`, `.iago/`, `/iago-*`, `iagoag.com`, file names).
+
+The only IAGO logo source is Drive `IAGO/Company/brand/2026-09-logo-final/` (wordmark · horizontal with «ΛGENCY GROUP» across the full width · stacked; light/dark; JPG + transparent PNG). Never take a logo from `iago-web` `public/brand/` or from an older deliverable: the `feat/rebrand` lockup-02 (AGENCY GROUP under GO, off-centre) is wrong. Quotes and proposals use the horizontal light PNG.
 
 ## Knowledge Stores
 
