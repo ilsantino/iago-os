@@ -3,7 +3,7 @@
 	"version": "0.1.0",
 	"private": true,
 	"type": "module",
-	"description": "iaGO-OS v2 daemon runtime: polymorphic AgentRuntime + registry + per-shape adapters.",
+	"description": "IAGO-OS v2 daemon runtime: polymorphic AgentRuntime + registry + per-shape adapters.",
 	"engines": {
 		"node": ">=20"
 	},

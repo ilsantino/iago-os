@@ -442,7 +442,7 @@ assert_daemon_health_or_rollback() {
 # ============================================================================
 
 main() {
-  echo "iaGO-OS v2 cutover — wall-clock target 60 min"
+  echo "IAGO-OS v2 cutover — wall-clock target 60 min"
   echo "VPS: ${VPS_USER}@${VPS_HOST}"
   echo "SCRIPT_DIR: ${SCRIPT_DIR}"
   echo ""

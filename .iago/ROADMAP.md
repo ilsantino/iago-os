@@ -1,4 +1,4 @@
-# Roadmap — iaGO-OS v2
+# Roadmap — IAGO-OS v2
 
 _Derived from `docs/specs/iago-os-v2-vision.md` § Phase Sequencing. Status as of 2026-06-02._
 

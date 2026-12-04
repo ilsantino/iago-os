@@ -1,6 +1,6 @@
 # Claude operating playbook (Santiago)
 
-How to run Claude Code work for iaGO, with or without iago-os. The rules every session follows live in `~/.claude/CLAUDE.md` ("Token budget"); this file is the how-to: model table, cases, launch lines, prompt templates. Source: the 2026-09-14 usage audit; model principles revised 2026-11-09 (Fable only for exceptional complexity, Opus 5.5 the upper-tier default, least expensive reliable model otherwise). Not auto-loaded.
+How to run Claude Code work for IAGO, with or without iago-os. The rules every session follows live in `~/.claude/CLAUDE.md` ("Token budget"); this file is the how-to: model table, cases, launch lines, prompt templates. Source: the 2026-09-14 usage audit; model principles revised 2026-11-09 (Fable only for exceptional complexity, Opus 5.5 the upper-tier default, least expensive reliable model otherwise). Not auto-loaded.
 
 ## 1. Model by complexity
 
@@ -60,7 +60,7 @@ Subagents or terminals: a batch of similar independent units → subagents insid
 
 **valorarrend and other research + proposal work.** Opus session plans the streams; one `research` agent (Sonnet) per stream, each writing its own file; a new Opus session drafts from the stream files; a high-stakes pitch gets a pressure-test by a different model (Opus or Codex); Fable only when the pitch turns on a critical, expensive-if-wrong decision.
 
-**Code in an iaGO repo (has `.iago/`).** ≤3 obvious files → `/iago-fast`; 1–3 tasks → `/iago-quick`; 4–8 tasks → `/iago-plan --feature` in an Opus session, then `/iago-execute` from a new Opus session; Fable for the plan only when the design is exceptionally hard. The pipeline pins its own leg models.
+**Code in an IAGO repo (has `.iago/`).** ≤3 obvious files → `/iago-fast`; 1–3 tasks → `/iago-quick`; 4–8 tasks → `/iago-plan --feature` in an Opus session, then `/iago-execute` from a new Opus session; Fable for the plan only when the design is exceptionally hard. The pipeline pins its own leg models.
 
 **Code in a repo without iago-os.** Opus session: plan mode → implement → run the repo's tests → a review pass by a different model (a Sonnet `review-single` agent or `/codex:rescue`). Bigger features: an Opus session writes the plan to a file, an Opus terminal executes it.
 

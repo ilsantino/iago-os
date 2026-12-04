@@ -47,7 +47,7 @@ The scripted path is preferred because it (a) emits NDJSON telemetry events,
 ## Fail modes
 
 The writer reads its behavior from three env vars. Defaults are designed for
-the iaGO pipeline (Garry-impressed completeness standard — silent failure is
+the IAGO pipeline (Garry-impressed completeness standard — silent failure is
 the bug).
 
 | Env var | Default | Effect |

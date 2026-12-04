@@ -1,4 +1,4 @@
-// iaGO-OS — Context Persistence hook
+// IAGO-OS — Context Persistence hook
 // Events: SessionStart, PreCompact, Stop (dispatched via CLI arg)
 // Manages session snapshots and HANDOFF.json recovery.
 
@@ -157,7 +157,7 @@ async function sessionStart(input) {
   }
 
   // No prior state — first session
-  process.stdout.write("First iaGO session. No prior context.");
+  process.stdout.write("First IAGO session. No prior context.");
 }
 
 // === PreCompact ===

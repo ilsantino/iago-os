@@ -43,7 +43,7 @@ def fake_transcript(dir_path, name, texts, tool_inputs=None, noise=True):
         entries.append({"type": "assistant",
                         "message": {"content": [{"type": "tool_use", "name": "Bash", "input": inp}]}})
     if noise:
-        boiler = "iaGO rules: worktree-per-session, stress-test the plan, /codex:rescue, dual-adversarial gate, optimistic lock, hmac signing"
+        boiler = "IAGO rules: worktree-per-session, stress-test the plan, /codex:rescue, dual-adversarial gate, optimistic lock, hmac signing"
         entries.append({"type": "user", "message": {"content": [{"type": "text", "text": boiler}]}})
         entries.append({"type": "user", "message": {"content": [{"type": "tool_result", "content": boiler}]}})
         entries.append({"type": "attachment", "text": boiler})

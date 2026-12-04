@@ -2,7 +2,7 @@
 //
 //   cd .claude/skills/iago-cotizacion/scripts && npm i          # once: playwright + chromium
 //   node scripts/pdf.mjs --src fuente/cotizacion.html --out 20261016-rsf-cotizacion-consultoria.pdf \
-//        --footer "iaGO × Red Sun Farms · COT-RSF-002-2026 · consultoría de costos y rentabilidad" --max 3
+//        --footer "IAGO × Red Sun Farms · COT-RSF-002-2026 · consultoría de costos y rentabilidad" --max 3
 //
 // Exits 1 over --max pages. The fix for an overflow is less text, not smaller type.
 import { chromium } from "playwright";
@@ -12,7 +12,7 @@ import { resolve } from "node:path";
 const args = Object.fromEntries(process.argv.slice(2).reduce((a, v, i, arr) => {
   if (v.startsWith("--")) a.push([v.slice(2), arr[i + 1]]); return a; }, []));
 const src = resolve(args.src), out = resolve(args.out), MAX = Number(args.max || 3);
-const footer = args.footer || "iaGO";
+const footer = args.footer || "IAGO";
 
 const PRINT = `
 @page { size: Letter; margin: 18mm 17mm 20mm 17mm; }

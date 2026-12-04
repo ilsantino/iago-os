@@ -1,6 +1,6 @@
-# iaGO-OS — Scaffold a new client project from template
+# IAGO-OS — Scaffold a new client project from template
 # Usage: .\scripts\new-client.ps1 -Name "Acme Corp" -Project "dashboard" -Path ..\acme-dashboard
-#        .\scripts\new-client.ps1 -Name "iaGO" -Project "internal-tool" -Path ..\internal-tool -Internal
+#        .\scripts\new-client.ps1 -Name "IAGO" -Project "internal-tool" -Path ..\internal-tool -Internal
 
 param(
     [Parameter(Mandatory=$true)]
@@ -39,7 +39,7 @@ if (-not (Test-Path $TemplateDir)) {
     exit 1
 }
 
-Write-Host "=== iaGO New Client ===" -ForegroundColor Cyan
+Write-Host "=== IAGO New Client ===" -ForegroundColor Cyan
 Write-Host "  Client:   $Name ($ClientId)"
 Write-Host "  Project:  $Project"
 Write-Host "  Template: $TemplateType"
@@ -51,7 +51,7 @@ Write-Host ""
 Write-Host "[1/5] Copying template..." -ForegroundColor Yellow
 Copy-Item -Path $TemplateDir -Destination $Path -Recurse -Force
 
-# --- Step 2: Copy hooks from iaGO-OS ---
+# --- Step 2: Copy hooks from IAGO-OS ---
 Write-Host "[2/5] Copying hooks..." -ForegroundColor Yellow
 $HooksSource = Join-Path $IagoRoot ".iago" "hooks"
 if (Test-Path $HooksSource) {
@@ -87,7 +87,7 @@ Write-Host "[5/5] Initializing git..." -ForegroundColor Yellow
 Push-Location $Path
 git init -q
 git add -A
-git commit -q -m "chore: scaffold $Project from iaGO $TemplateType template"
+git commit -q -m "chore: scaffold $Project from IAGO $TemplateType template"
 Pop-Location
 
 # --- Summary ---

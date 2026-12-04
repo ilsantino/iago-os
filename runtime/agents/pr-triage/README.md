@@ -1,6 +1,6 @@
 # pr-triage agent
 
-First real workflow on the iaGO v2 daemon. Daily-cron PR triage for
+First real workflow on the IAGO v2 daemon. Daily-cron PR triage for
 Santiago's GitHub account (`ilsantino`), spawned by the daemon's
 CronScheduler at 14:00 UTC, runs via the Shape 1 PTY adapter
 (`claude-pty`).

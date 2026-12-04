@@ -1,4 +1,4 @@
-# `runtime/daemon/` — iaGO-OS v2 Daemon Lifecycle Layer
+# `runtime/daemon/` — IAGO-OS v2 Daemon Lifecycle Layer
 
 ## Purpose
 

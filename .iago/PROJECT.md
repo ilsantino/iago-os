@@ -1,8 +1,8 @@
-# Project — iaGO-OS v2
+# Project — IAGO-OS v2
 
 ## What it is
 
-iaGO-OS v2 is a **Telegram-controlled, model-agnostic multi-agent operating system** for a 3-person AI consultancy (CEO Santiago on Windows, CTO Sebas on Mac), running on a Hostinger VPS (KVM 2, Debian 13) behind a Tailscale mesh. It replaces OpenClaw as the production agent runtime. The core primitive is a Node.js/TypeScript daemon that hosts agents of any execution shape, dispatches them via phone (Telegram), and observes them through a web dashboard — without the daemon importing any LLM SDK. All LLM-facing work happens in external CLI subprocesses or separate host-process scripts.
+IAGO-OS v2 is a **Telegram-controlled, model-agnostic multi-agent operating system** for a 3-person AI consultancy (CEO Santiago on Windows, CTO Sebas on Mac), running on a Hostinger VPS (KVM 2, Debian 13) behind a Tailscale mesh. It replaces OpenClaw as the production agent runtime. The core primitive is a Node.js/TypeScript daemon that hosts agents of any execution shape, dispatches them via phone (Telegram), and observes them through a web dashboard — without the daemon importing any LLM SDK. All LLM-facing work happens in external CLI subprocesses or separate host-process scripts.
 
 ---
 

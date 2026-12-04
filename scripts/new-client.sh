@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# iaGO-OS — Scaffold a new client project from template
+# IAGO-OS — Scaffold a new client project from template
 # Usage: ./scripts/new-client.sh --name "Acme Corp" --project "dashboard" --path ../acme-dashboard
-#        ./scripts/new-client.sh --name "iaGO" --project "internal-tool" --path ../internal-tool --internal
+#        ./scripts/new-client.sh --name "IAGO" --project "internal-tool" --path ../internal-tool --internal
 
 # Edge cases handled:
 # - Client names with & / | \ special characters (sed-escaped)
@@ -41,7 +41,7 @@ while [[ $# -gt 0 ]]; do
       echo "  --name       Client name (e.g., \"Acme Corp\")"
       echo "  --project    Project name (e.g., \"dashboard\")"
       echo "  --path       Target directory path"
-      echo "  --stack      Tech stack override (default: iaGO standard)"
+      echo "  --stack      Tech stack override (default: IAGO standard)"
       echo "  --internal   Use internal-project template (Opus default, IP clause)"
       echo "  --help       Show this help"
       exit 0
@@ -77,7 +77,7 @@ if echo "$CLIENT_NAME" | grep -qE '[^[:alnum:]_[:space:]._-]'; then
   echo "Warning: Client name contains special characters. Slug will be: $CLIENT_ID"
 fi
 
-echo "=== iaGO New Client ==="
+echo "=== IAGO New Client ==="
 echo "  Client:   $CLIENT_NAME ($CLIENT_ID)"
 echo "  Project:  $PROJECT_NAME"
 echo "  Template: $TEMPLATE_TYPE"
@@ -90,7 +90,7 @@ echo "[1/5] Copying template..."
 mkdir -p "$TARGET_PATH"
 cp -r "$TEMPLATE_DIR"/. "$TARGET_PATH"/
 
-# --- Step 2: Copy hooks from iaGO-OS ---
+# --- Step 2: Copy hooks from IAGO-OS ---
 echo "[2/5] Copying hooks..."
 if [[ -d "$IAGO_ROOT/.iago/hooks" ]]; then
   mkdir -p "$TARGET_PATH/.iago/hooks"
@@ -131,7 +131,7 @@ echo "[5/5] Initializing git..."
   cd "$TARGET_PATH"
   git init -q
   git add -A
-  git commit -q -m "chore: scaffold $PROJECT_NAME from iaGO $TEMPLATE_TYPE template"
+  git commit -q -m "chore: scaffold $PROJECT_NAME from IAGO $TEMPLATE_TYPE template"
 
   # --- Summary ---
   echo ""

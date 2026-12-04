@@ -1,6 +1,6 @@
-# `.iago/` — iaGO Workspace (MWP L1)
+# `.iago/` — IAGO Workspace (MWP L1)
 
-**Purpose:** Workspace entry routing for the iaGO-OS workflow. Every iaGO-managed phase, plan, review, decision, and stress-test artifact lives somewhere under this directory.
+**Purpose:** Workspace entry routing for the IAGO-OS workflow. Every IAGO-managed phase, plan, review, decision, and stress-test artifact lives somewhere under this directory.
 
 **MWP layer:** L1 — workspace entry routing. Reads ahead of any L2 stage CONTEXT.md to set context for which stage applies.
 
@@ -10,7 +10,7 @@
 
 | Topic | Authoritative location |
 |---|---|
-| iaGO-OS root rules + tech stack + execution discipline | `CLAUDE.md` (repo root, L0) |
+| IAGO-OS root rules + tech stack + execution discipline | `CLAUDE.md` (repo root, L0) |
 | v2 architecture + AgentRuntime + 5 shapes | `docs/specs/iago-os-v2-vision.md` |
 | v2 executable brief for builder agents | `docs/specs/iago-os-v2-master-prompt.md` |
 | MWP doc-routing decision tree | `docs/specs/iago-os-mwp-routing-rule.md` |
@@ -54,7 +54,7 @@ A new phase that doesn't yet have a stage CONTEXT.md must write one before start
 
 ## When to read this file
 
-- **First read** at the start of any iaGO-managed session that touches `.iago/`
+- **First read** at the start of any IAGO-managed session that touches `.iago/`
 - **Before navigating** to a subdirectory — confirm the layer assignment
 - **When unsure** which canonical spec is authoritative — the doc-routing table answers
 

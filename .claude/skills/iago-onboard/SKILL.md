@@ -1,7 +1,7 @@
 ---
 name: iago-onboard
 description: >-
-  Use when onboarding an existing codebase into the iaGO workflow (scan structure,
+  Use when onboarding an existing codebase into the IAGO workflow (scan structure,
   identify patterns, produce architecture map, populate PROJECT.md). Not when
   starting a new project from scratch (use /iago-scaffold + /iago-init instead).
 ---
@@ -10,7 +10,7 @@ description: >-
 
 Scan an existing codebase to produce an architecture map, identify patterns and
 tech debt, and populate `.iago/PROJECT.md` with discovered context — enabling the
-full iaGO workflow on a project that wasn't built with it.
+full IAGO workflow on a project that wasn't built with it.
 
 ## Arguments
 
@@ -87,7 +87,7 @@ Generate a structured analysis:
 | High | {issue} | {path} | {estimate} |
 
 ### Stack Delta
-{Comparison with iaGO default stack — what matches, what differs, what's missing}
+{Comparison with IAGO default stack — what matches, what differs, what's missing}
 ```
 
 ### 4. Bootstrap .iago/ (unless `--skip-init`)
@@ -107,14 +107,14 @@ Save the full analysis to `.iago/context/00-onboard.md` for future reference.
 ### 6. Identify next steps
 
 Based on the analysis, suggest:
-- If stack matches iaGO default → "Run `/iago-init` to set up phases."
+- If stack matches IAGO default → "Run `/iago-init` to set up phases."
 - If stack differs → list what needs migration and what can stay
 - If significant tech debt → suggest a cleanup phase in the roadmap
 
 ## Output
 
 Display:
-1. Stack summary (matches vs. differs from iaGO default)
+1. Stack summary (matches vs. differs from IAGO default)
 2. Codebase stats (file count, dep count, test coverage if detectable)
 3. Top 3 tech debt items
 4. Top 3 security concerns (if any)

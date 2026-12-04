@@ -1,4 +1,4 @@
-// iaGO-OS — State engine for workflow state, config, and session logging
+// IAGO-OS — State engine for workflow state, config, and session logging
 // Manages STATE.md, config.json, decision log, and session log under .iago/
 
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync, appendFileSync } from "fs";

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# setup-memory.sh — Install the iaGO-OS memory stack (MemPalace + Graphify)
+# setup-memory.sh — Install the IAGO-OS memory stack (MemPalace + Graphify)
 #
 # Cross-platform: works in bash on macOS/Linux and Git Bash on Windows.
 # Idempotent: safe to re-run. Skips already-installed components.
@@ -54,7 +54,7 @@ dry() {
 PLATFORM=$(detect_platform)
 echo ""
 echo "╔══════════════════════════════════════════════════════╗"
-echo "║     iaGO-OS Memory Stack Setup                      ║"
+echo "║     IAGO-OS Memory Stack Setup                      ║"
 echo "║     Platform: $PLATFORM                                  ║"
 if $DRY_RUN; then
 echo "║     Mode: DRY RUN (no changes)                      ║"

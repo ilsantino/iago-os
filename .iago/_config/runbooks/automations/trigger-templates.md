@@ -1,6 +1,6 @@
 # Trigger Templates
 
-Ready-to-use scheduled automation templates for iaGO-OS projects. Install via `/iago-schedule {template-name}` or create custom triggers with `/iago-schedule create`.
+Ready-to-use scheduled automation templates for IAGO-OS projects. Install via `/iago-schedule {template-name}` or create custom triggers with `/iago-schedule create`.
 
 ---
 

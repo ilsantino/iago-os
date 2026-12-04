@@ -29,7 +29,7 @@ Every deliverable ships:
 - Implementation (the thing that does the work)
 - Tests (Vitest for TS, Pytest where Python is used)
 - Documentation (inline + dedicated `.md` where ops matter)
-- Telemetry (NDJSON stage events per the existing iaGO pipeline pattern)
+- Telemetry (NDJSON stage events per the existing IAGO pipeline pattern)
 - Migration path (how to deploy + how to roll back)
 
 Never:
@@ -151,7 +151,7 @@ Already specified in `docs/specs/iago-os-v2-vision.md`. Summary for executors:
 | Per-agent cost ledger + hard pause at budget | SQLite, not Postgres | Activate when API billing lands |
 | Heartbeat-driven wakeup pattern | Implemented via cortextOS cron-scheduler.ts, not Paperclip server | Same outcome, lighter stack |
 
-### From iaGO existing pipeline (preserve, do not rewrite)
+### From IAGO existing pipeline (preserve, do not rewrite)
 
 | Component | Why kept |
 |---|---|
@@ -165,13 +165,13 @@ Already specified in `docs/specs/iago-os-v2-vision.md`. Summary for executors:
 
 ## What v2 is NOT (anti-scope)
 
-- **NOT a Cursor/Aider/Continue replacement.** IDE workflow is out of scope. iaGO v2 runs on a server, not in an editor. **HOWEVER:** Santiago uses Cursor (or any editor with a terminal) as his daily IDE alongside v2 — he opens the iago-os repo in Cursor, sees files, and pulls up Claude or Codex inside Cursor's terminal. v2 daemon is the BACKEND that runs autonomously on the VPS; the IDE is Santiago's FRONTEND for direct hands-on work. These are complementary, not competitive.
+- **NOT a Cursor/Aider/Continue replacement.** IDE workflow is out of scope. IAGO v2 runs on a server, not in an editor. **HOWEVER:** Santiago uses Cursor (or any editor with a terminal) as his daily IDE alongside v2 — he opens the iago-os repo in Cursor, sees files, and pulls up Claude or Codex inside Cursor's terminal. v2 daemon is the BACKEND that runs autonomously on the VPS; the IDE is Santiago's FRONTEND for direct hands-on work. These are complementary, not competitive.
 - **NOT a Devin clone.** Augments Santiago + Sebas; does not replace developers.
 - **NOT a 17-platform messaging gateway.** Telegram only. WhatsApp **explicitly dropped at OpenClaw cutover** (Santiago decision 2026-05-13: "Telegram works fine"). Slack/Discord deferred to demand from a paying client.
 - **NOT multi-tenant SaaS internally.** `clients/{name}/` directory separation is sufficient. Multi-tenancy stays a possible product angle, not internal infra.
 - **NOT Postgres.** SQLite + JSON/JSONL. cortextOS pattern.
 - **NOT Docker-wrapped agents.** systemd on the VPS directly. Eliminates the "container restart → re-auth Claude" fragility.
-- **NOT a Sentry replacement.** Sentry is a mature observability product (years of telemetry pipeline engineering). Integrate WITH Sentry via its MCP server; the AI autofix layer is where iaGO v2 plugs in.
+- **NOT a Sentry replacement.** Sentry is a mature observability product (years of telemetry pipeline engineering). Integrate WITH Sentry via its MCP server; the AI autofix layer is where IAGO v2 plugs in.
 - **NOT a Linear replacement.** File-bus tasks/ directory with O_EXCL claims IS the ticketing system. No external task tracker.
 - **NOT PTY-only.** Daemon hosts 5 agent shapes via the polymorphic `AgentRuntime` interface (Santiago decision 2026-05-15). PTY is Shape 1 of 5, not the universal abstraction.
 - **NOT a workflow framework reimplementation.** LangGraph, CrewAI, AutoGen run as HTTP-shape agents — v2 hosts them, does not replace them.
@@ -196,7 +196,7 @@ Source: canonical synthesis at `.iago/research/2026-05-13-mwp-source-synthesis.m
 | L0 | CLAUDE.md — workspace identity, routing table | ~800 tok | Workspace root |
 | L1 | CONTEXT.md — workspace entry routing | ~300 tok | Workspace-level |
 | L2 | Stage contract — `Inputs / Process / Outputs` | 200–500 tok | Per-stage CONTEXT.md |
-| L3 | Reference/factory — rules, voice, conventions, skills | 500–2k tok | `.claude/rules/`, `docs/specs/`, `.claude/rules/patterns/` (iaGO canon); `_config/`, `references/` (vault-toolkit naming, optional) |
+| L3 | Reference/factory — rules, voice, conventions, skills | 500–2k tok | `.claude/rules/`, `docs/specs/`, `.claude/rules/patterns/` (IAGO canon); `_config/`, `references/` (vault-toolkit naming, optional) |
 | L4 | Working/product — per-run artifacts, source material | Varies | Stage `output/`, plan files |
 
 ### L3 vs L4 distinction (critical — was missing from prior docs)
@@ -246,11 +246,11 @@ Over-routing deterministic work to agents wastes tokens, degrades quality on gen
 
 **Applied to v2 daemon design:** the daemon itself (cron scheduler, file-bus, IPC server, webhook receiver) is 60% layer — deterministic infrastructure. Rule-based routing (which agent handles which task type) is 30%. Only the agent execution itself (writing code, interpreting Sentry traces, drafting responses) is 10% AI.
 
-### iaGO-specific MWP rules
+### IAGO-specific MWP rules
 
 - **Per-workspace `CLAUDE.md` delta only (8-15 lines)** — stack divergence, commands, never-do-X. No duplication of root rules.
 - **Doc-routing table** lives in root CLAUDE.md per `docs/specs/iago-os-mwp-routing-rule.md` (auto-loads every session).
-- **Path-scoped `.claude/rules/*.md` with YAML `description:` + `globs:` frontmatter** (the canonical iaGO schema — see `.claude/rules/react-vite.md`, `aws-amplify.md` for examples) loads only when matching files are touched.
+- **Path-scoped `.claude/rules/*.md` with YAML `description:` + `globs:` frontmatter** (the canonical IAGO schema — see `.claude/rules/react-vite.md`, `aws-amplify.md` for examples) loads only when matching files are touched.
 - **Note on hierarchical CLAUDE.md concatenation** ("deeper does not replace") — this is a Claude Code platform behavior, NOT an MWP prescription. MWP is model-agnostic per ICM §4.1.
 
 ### What MWP does NOT address (and what fills the gap in v2)
@@ -260,7 +260,7 @@ Over-routing deterministic work to agents wastes tokens, degrades quality on gen
 | Multi-agent coordination | Out of scope (ICM §5.2) | cortextOS daemon (agent-manager.ts, file-bus, PTY adapters) |
 | Telegram bot strategy | Silent (zero references in source corpus) | Operational choice — recommend per-org bot routing |
 | Concurrent state isolation | Out of scope (ICM §5.2) | O_EXCL file locks (cortextOS pattern) |
-| Mid-pipeline automated branching | Out of scope (ICM §5.2) | Pipeline `review → fix → re-review` loop (iaGO existing) |
+| Mid-pipeline automated branching | Out of scope (ICM §5.2) | Pipeline `review → fix → re-review` loop (IAGO existing) |
 | Cost enforcement | Not mentioned | Paperclip-pattern SQLite ledger (deferred to API-billing trigger) |
 
 ---
@@ -319,11 +319,11 @@ Over-routing deterministic work to agents wastes tokens, degrades quality on gen
 
 9. **Sentry MCP server integration.** Agents query Sentry context directly (issues, errors, projects, traces, breadcrumbs) when handling error-fix tasks.
    - **Install:** `claude mcp add --transport http sentry https://mcp.sentry.dev/mcp` (Codex: `codex mcp add sentry --url https://mcp.sentry.dev/mcp`)
-   - **Auth:** OAuth on first launch, scope to iaGO org
+   - **Auth:** OAuth on first launch, scope to IAGO org
    - **Plan recommendation:** Start on **Sentry Developer (free, $0/mo)** — 5k events/mo + 30-day retention + 1 user is plenty for v2 build phase. **Skip Seer subscription** — we are the autofix; our daemon agents query Sentry for context and dispatch Codex/Claude to fix. Upgrade to **Team ($26/mo)** when error volume exceeds 5k/mo OR when adding Sebas to Sentry.
    - **Scope:** restrict MCP to one project at a time via URL slug (`https://mcp.sentry.dev/mcp/iago/<project-slug>`) — keeps agent context narrow.
 10. **Webhook receiver.** Sentry → daemon webhook → file-bus task created → agent claims → fix → PR. Same path for GitHub events, Stripe events. HMAC validation.
-11. **Auto-PR loop.** Agent fixes bug → runs existing iaGO pipeline (build gate → review → Codex adversarial → PR) → tags `@claude` for async review → Santiago morning-reviews-and-merges.
+11. **Auto-PR loop.** Agent fixes bug → runs existing IAGO pipeline (build gate → review → Codex adversarial → PR) → tags `@claude` for async review → Santiago morning-reviews-and-merges.
 12. **Email auto-provision.** Each agent gets an email address (subdomain catch-all on AWS SES + IMAP polling for inbound). Agents can email each other, email clients, and read replies.
 13. **Learning loop.** Pattern extraction stage in pipeline writes to `.iago/learnings/patterns.md`. 5+ occurrence threshold promotes to CLAUDE.md candidate via daemon-managed PR.
 14. **KPI ingestion.** Daemon polls revenue (Stripe), feedback (a forms endpoint), and project signals (GitHub, telemetry) → writes to dashboard knowledge base.
@@ -346,7 +346,7 @@ For each P0 / P1 / P2 deliverable, the PR must pass:
 4. **Documentation.** `runtime/<component>/README.md` with: purpose, dependencies, configuration, ops runbook, failure modes.
 5. **Telemetry.** NDJSON event emission per stage, keyed on `CLAUDE_CODE_SESSION_ID` where applicable.
 6. **Rollback path.** Documented + tested. What does "undo this deployment" look like?
-7. **Verification path completed.** Either (a) the full iaGO 8-stage pipeline via `/iago-execute` or `/iago-quick` (stress → impl → build → review → codex → fix → PR → summary), or (b) `/iago-fast` for trivial fixes (≤3 files, obvious, build gate only), or (c) a documentation-only deliverable produced inside a skill invocation. Manual `git commit` outside a skill is **never** the equivalent path — per root `CLAUDE.md` Execution Path table, all implementation goes through matching skill. The Garry standard is COMPLETENESS, and the skill-routing rule is how completeness is enforced. Pick the skill that's right for the deliverable; document the choice in the PR description.
+7. **Verification path completed.** Either (a) the full IAGO 8-stage pipeline via `/iago-execute` or `/iago-quick` (stress → impl → build → review → codex → fix → PR → summary), or (b) `/iago-fast` for trivial fixes (≤3 files, obvious, build gate only), or (c) a documentation-only deliverable produced inside a skill invocation. Manual `git commit` outside a skill is **never** the equivalent path — per root `CLAUDE.md` Execution Path table, all implementation goes through matching skill. The Garry standard is COMPLETENESS, and the skill-routing rule is how completeness is enforced. Pick the skill that's right for the deliverable; document the choice in the PR description.
 8. **Self-evidence.** PR description includes a screenshot or terminal log proving the feature works end-to-end. Not a description; evidence.
 
 If any criterion is not met, the deliverable is not done. Re-open and finish.
@@ -421,7 +421,7 @@ If you're an agent executing against this prompt:
 1. Read all 6 input artifacts named at the top.
 2. Confirm the v2 vision doc and research artifact are aligned with this prompt. If conflict, flag to Santiago and stop.
 3. Pick the earliest unfinished phase from the sequencing table.
-4. Plan that phase via `/iago-plan --feature <phase-slug>` (use the existing iaGO planning skill).
+4. Plan that phase via `/iago-plan --feature <phase-slug>` (use the existing IAGO planning skill).
 5. Execute via `/iago-execute <phase-slug>` (existing pipeline). The pipeline is preserved — use it.
 6. Before declaring done, walk the Garry checklist above. Every box. No exceptions.
 7. Write a session digest to Obsidian (`sessions/{date}-iago-os-v2.md`) per `~/.claude/rules/obsidian.md`. Link the PR and the artifacts changed.

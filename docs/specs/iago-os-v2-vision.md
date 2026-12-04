@@ -27,7 +27,7 @@ This **overrides** the 2026-04-21 council "defer" verdict on iago-os-v2, the pri
 | # | Layer | What it is | Primary source pattern |
 |---|---|---|---|
 | 1 | **Runtime substrate** | Hostinger VPS + Tailscale mesh; systemd service host | OS-native (no Docker auth dance) |
-| 2 | **Agent execution** | Daemon hosting `AgentRuntime` adapters across 5 shapes (PTY, HTTP/SDK, MCP-as-agent, Webhook/event, Daemon); file-bus coordination; crash markers + auto-restart; session.jsonl replay; heartbeat health checks; subagent spawn semantics | **cortextOS** `agent-pty.ts` + `codex-app-server-pty.ts` + `agent-manager.ts` + new `AgentRuntime` polymorphic interface (iaGO extension; PTY adapter registry is Shape 1 of 5) |
+| 2 | **Agent execution** | Daemon hosting `AgentRuntime` adapters across 5 shapes (PTY, HTTP/SDK, MCP-as-agent, Webhook/event, Daemon); file-bus coordination; crash markers + auto-restart; session.jsonl replay; heartbeat health checks; subagent spawn semantics | **cortextOS** `agent-pty.ts` + `codex-app-server-pty.ts` + `agent-manager.ts` + new `AgentRuntime` polymorphic interface (IAGO extension; PTY adapter registry is Shape 1 of 5) |
 | 3 | **Control plane** | Telegram-primary phone control: start/stop/inject/approve/abort agents of any shape; file-based approval handshake (`pending/` → `resolved/`); cross-runtime event router (Hermes shell-hook matcher generalized) | **cortextOS** `fast-checker.ts` `appr_*` callbacks + **Hermes** generalized hook-router |
 | 4 | **Dashboard** | Full Next.js web UI for live agent state across all shapes, token spend per agent/project/model/shape, intervention controls; same-host IPC, not REST. **Streamlit fallback dropped** per Garry-impressed standard — ship the real dashboard | **cortextOS** Next.js + `ipc-server.ts` (full port) |
 | 5 | **Pipeline (preserved)** | Cross-model Codex review, severity floors, secret-exclusion staging, skill routing, stress test | **iago-os existing** — do not rewrite |
@@ -36,17 +36,17 @@ This **overrides** the 2026-04-21 council "defer" verdict on iago-os-v2, the pri
 
 ## Adopted Primitives (concrete, verbatim where possible)
 
-Cited file paths are in the upstream repos; iaGO ports land under `runtime/` (new directory in this repo, to be created in Phase 1).
+Cited file paths are in the upstream repos; IAGO ports land under `runtime/` (new directory in this repo, to be created in Phase 1).
 
 ### From cortextOS — adopt verbatim
 
 | Primitive | Upstream | Why we want it |
 |---|---|---|
-| **PTY adapter per runtime** | `src/pty/agent-pty.ts` (Claude Code), `src/pty/codex-app-server-pty.ts` (Codex), `hermes-pty.ts` (experimental) | Solves multi-runtime cohabitation with zero broker / zero container orchestration. iaGO extends cortextOS by formalizing it as **Shape 1 of the `AgentRuntime` registry** (see § Agent Shape Taxonomy) so Claude Code + Codex + Gemini + opencode all live in the same daemon (Santiago decision 2026-05-13: "flexibility to change LLMs at will"). Adding a fifth PTY runtime is a config + adapter file. |
-| **O_EXCL file-lock task claiming** | `src/bus/task.ts` `claimTask()` (`wx` flag → `EEXIST` on collision) | ~10 lines of TS that prevent any double-work race in parallel agent runs. No DB. Replaces our currently-unprotected wave dispatch in `execute-pipeline.sh`. **iaGO extension:** resolved-output writes use temp-file-plus-atomic-rename (`tasks/resolved/.<id>.tmp` → rename to `tasks/resolved/<id>`) with the writer's claim owner-ID and attempt-ID embedded in the result. The daemon REJECTS resolved writes whose owner-ID doesn't match the current claim holder (prevents zombie writes from stale or replayed adapters from contaminating fresh claims). |
+| **PTY adapter per runtime** | `src/pty/agent-pty.ts` (Claude Code), `src/pty/codex-app-server-pty.ts` (Codex), `hermes-pty.ts` (experimental) | Solves multi-runtime cohabitation with zero broker / zero container orchestration. IAGO extends cortextOS by formalizing it as **Shape 1 of the `AgentRuntime` registry** (see § Agent Shape Taxonomy) so Claude Code + Codex + Gemini + opencode all live in the same daemon (Santiago decision 2026-05-13: "flexibility to change LLMs at will"). Adding a fifth PTY runtime is a config + adapter file. |
+| **O_EXCL file-lock task claiming** | `src/bus/task.ts` `claimTask()` (`wx` flag → `EEXIST` on collision) | ~10 lines of TS that prevent any double-work race in parallel agent runs. No DB. Replaces our currently-unprotected wave dispatch in `execute-pipeline.sh`. **IAGO extension:** resolved-output writes use temp-file-plus-atomic-rename (`tasks/resolved/.<id>.tmp` → rename to `tasks/resolved/<id>`) with the writer's claim owner-ID and attempt-ID embedded in the result. The daemon REJECTS resolved writes whose owner-ID doesn't match the current claim holder (prevents zombie writes from stale or replayed adapters from contaminating fresh claims). |
 | **File-based approval handshake** | `src/daemon/fast-checker.ts` (`appr_(allow\|deny)_<id>` callbacks → file moves `pending/` → `resolved/`) | The right HITL primitive for Telegram. Simpler than webhook round-trip; survives network hiccups. |
 | **`.daemon-stop` crash markers** | `src/daemon/agent-manager.ts` | Distinguishes graceful shutdown from crash on next boot. Decides restore-vs-cold-start. No DB. |
-| **Multi-org agent resolution cascade** | `agent-manager.ts` `resolveAgentOrg()` (BUG-043 fix) | Lets one daemon host agents from multiple client orgs without collision. Maps to iaGO's `clients/*/` separation. |
+| **Multi-org agent resolution cascade** | `agent-manager.ts` `resolveAgentOrg()` (BUG-043 fix) | Lets one daemon host agents from multiple client orgs without collision. Maps to IAGO's `clients/*/` separation. |
 | **`crons.json` per-agent schedule + `cron-scheduler.ts` daemon-managed wakeups** | `src/daemon/cron-scheduler.ts` | Replaces manual `claude -p` invocations. Hermes also has this; cortextOS's is the cleaner reference. |
 | **Same-host IPC server (Unix socket / named pipe)** | `src/daemon/ipc-server.ts` (`fleet-health`, 30s cache) | Dashboard and CLI both talk to the daemon over this. No REST API surface to secure. |
 | **`session.jsonl` append-only event log + replay** *(deeper adoption, added 2026-05-15)* | `src/daemon/session-log.ts` + `replayFromMarker()` in agent-manager | Crash recovery without DB. After daemon restart, replay last N events per handle to restore conversation/work state. Directly relevant to yesterday's Windows crash (2026-05-14) — without this, sessions are lost on hard reboot. Required by every shape, not just PTY. **Two-phase replay:** (1) read events up to a recorded byte-offset / event-sequence high-water mark while live event intake is PAUSED; (2) after all pre-crash events are replayed, live intake resumes. Prevents new appends from interleaving with restored events and producing duplicated or reordered state. |
@@ -64,7 +64,7 @@ Cited file paths are in the upstream repos; iaGO ports land under `runtime/` (ne
 | **Compression-threshold safety valve** | `compression.{enabled,threshold:0.50,target_ratio:0.20,protect_last_n:20}` | Fold into Wedge B distiller. |
 | **`max_concurrent_children` parallel limit** | `delegation.max_concurrent_children` (default 3) | Document our existing wave-grouping explicitly in pipeline config. |
 | **MCP sampling rate-limiter full impl** *(deeper adoption, added 2026-05-15)* | `mcp_server/rate_limiter.py` (token-bucket per server) | Currently we adopt only the *concept* of sampling caps. The full token-bucket implementation (per-MCP-server budget, refill rate, hard-pause when exhausted) is what makes the cap operational. Required as we add Sentry, Google Workspace, and additional MCP servers — without it, a runaway agent burns through a server's quota in minutes. |
-| **Shell-hook matcher generalized to cross-runtime event router** *(deeper adoption, added 2026-05-15)* | `cli-config.yaml` `hooks.<event>[]` extended | Hermes uses hook-matchers for one runtime. iaGO generalizes the same matcher syntax to route arbitrary daemon events (PTY exit, HTTP error, webhook arrival, MCP sampling event, cron tick) to handler scripts/agents. One rule language for all 5 shapes. Lands as the daemon's Layer 3 control-plane router. |
+| **Shell-hook matcher generalized to cross-runtime event router** *(deeper adoption, added 2026-05-15)* | `cli-config.yaml` `hooks.<event>[]` extended | Hermes uses hook-matchers for one runtime. IAGO generalizes the same matcher syntax to route arbitrary daemon events (PTY exit, HTTP error, webhook arrival, MCP sampling event, cron tick) to handler scripts/agents. One rule language for all 5 shapes. Lands as the daemon's Layer 3 control-plane router. |
 | **Compression threshold full impl** *(deeper adoption, added 2026-05-15)* | `compression/compress.py` (sliding-window summarizer, threshold trigger, `protect_last_n` guard, target-ratio enforcement) | Spec currently mentions the concept; ship the full sliding-window summarizer with Hermes's exact semantics. Required for long-running PTY shape (Phase 1) AND Daemon shape (Phase 11). |
 
 ### From Paperclip — adopt the pattern, not the stack
@@ -153,7 +153,7 @@ Cited file paths are in the upstream repos; iaGO ports land under `runtime/` (ne
 
 ## Agent Shape Taxonomy + `AgentRuntime` Interface
 
-**The hard part Santiago named on 2026-05-15:** v2 must host agents of any execution shape — not just PTY-based CLI runtimes. Neither cortextOS (PTY-only) nor Hermes (MCP-only) ships this abstraction. It is the load-bearing iaGO extension that makes v2 a true multi-agent OS rather than a Claude/Codex cohabitation runtime.
+**The hard part Santiago named on 2026-05-15:** v2 must host agents of any execution shape — not just PTY-based CLI runtimes. Neither cortextOS (PTY-only) nor Hermes (MCP-only) ships this abstraction. It is the load-bearing IAGO extension that makes v2 a true multi-agent OS rather than a Claude/Codex cohabitation runtime.
 
 ### Five shapes
 
@@ -338,7 +338,7 @@ A **chief / supervisor agent is a ROLE, not a sixth shape.** Any agent (typicall
 
 ## Pipeline Preservation (do not touch)
 
-The existing iaGO pipeline is the moat. Per the 2026-05-12 adversarial review's evidence, it works end-to-end (6 telemetry-recorded runs, 39.5 min wall-clock on the latest). The v2 daemon **invokes** the pipeline as a stage type, it does not replace the pipeline.
+The existing IAGO pipeline is the moat. Per the 2026-05-12 adversarial review's evidence, it works end-to-end (6 telemetry-recorded runs, 39.5 min wall-clock on the latest). The v2 daemon **invokes** the pipeline as a stage type, it does not replace the pipeline.
 
 What stays unchanged:
 
@@ -359,7 +359,7 @@ What changes:
 
 > See § Agent Shape Taxonomy + `AgentRuntime` Interface for the full multi-shape picture. This section is Shape 1 (PTY) detail. The `PTYAdapter` interface below is the Shape 1 specialization of the polymorphic `AgentRuntime` interface — it adds PTY-specific methods (`inject`) on top of the common lifecycle.
 
-iaGO formalizes cortextOS's per-runtime PTY adapter pattern as the Shape 1 specialization of the `AgentRuntime` registry. Required by Santiago's 2026-05-13 decision to preserve multi-LLM flexibility (claude + codex + gemini + opencode) currently delivered by OpenClaw's ACP backend.
+IAGO formalizes cortextOS's per-runtime PTY adapter pattern as the Shape 1 specialization of the `AgentRuntime` registry. Required by Santiago's 2026-05-13 decision to preserve multi-LLM flexibility (claude + codex + gemini + opencode) currently delivered by OpenClaw's ACP backend.
 
 **Interface (sketch — finalized in Phase 1 implementation):**
 
@@ -398,7 +398,7 @@ The daemon is the new dispatch surface; the pipeline script is unchanged. Integr
 - **Spawn mechanism:** daemon spawns a child process via Node.js `child_process.spawn('bash', ['scripts/execute-pipeline.sh', '--plan', <path>, '--project-dir', <cwd>], { env, cwd, stdio })`. No PTY for pipeline stages — the script's existing self-freeze + bash semantics are preserved.
 - **Environment contract:** daemon must inject `CLAUDE_CODE_SESSION_ID` (UUID per invocation, becomes dashboard join key), `IAGO_PARALLEL_BUILD` (0 or 1 per build-gate policy), `IAGO_PIPELINE_FROZEN_DIR` is set BY the script (do not preset), `IAGO_PIPELINE_FROZEN` must NOT be pre-set — clear it from the spawn env if inherited (inherited value of `1` would cause the child process to skip the self-freeze protection), `PATH` must include `node`, `git`, `gh`, `claude`, `codex` for the running user. Other pipeline-relevant env vars are documented in `scripts/lib/pipeline-telemetry.sh`.
 - **Working directory:** repo root for the target project (e.g., `clients/munet-web/` or iago-os root). The daemon resolves project-dir from the task's `org`/`project` fields per cortextOS multi-org cascade.
-- **Stdio sink:** daemon captures stdout+stderr per stage and streams to a per-task log file at `tasks/<taskId>/pipeline-<sessionId>.log`. NDJSON telemetry events emitted by `pipeline-telemetry.sh` go to `telemetry/<date>.ndjson` (existing iaGO convention) AND are tee'd to the IPC server's event bus for live dashboard render.
+- **Stdio sink:** daemon captures stdout+stderr per stage and streams to a per-task log file at `tasks/<taskId>/pipeline-<sessionId>.log`. NDJSON telemetry events emitted by `pipeline-telemetry.sh` go to `telemetry/<date>.ndjson` (existing IAGO convention) AND are tee'd to the IPC server's event bus for live dashboard render.
 - **Exit-code semantics:** 0 = pipeline clean, PR open, ready for review. Non-zero = stage failed before PR creation (build gate, review-fix loop max-rounds, codex failure). Daemon surfaces non-zero exits as `task.status = "blocked"` and pings Santiago via Telegram with the failing stage + log path.
 - **Cancellation:** SIGTERM from daemon → script's EXIT trap cleans `IAGO_PIPELINE_FROZEN_DIR`. SIGKILL only if SIGTERM doesn't return within 30s.
 - **Concurrency:** daemon respects `max_concurrent_children` (default 3, Hermes pattern). Pipeline invocations queue per-org to prevent two pipelines on the same project tree.
@@ -411,7 +411,7 @@ This contract is what Phase 2 implements. Phase 1 builds the daemon skeleton wit
 
 | Decision | Old verdict | New status |
 |---|---|---|
-| Paperclip adoption | DEFER ("iaGO = build env, not runtime") | **REOPENED** — adopt cost-ledger pattern + heartbeat pattern; skip stack/Docker/Postgres |
+| Paperclip adoption | DEFER ("IAGO = build env, not runtime") | **REOPENED** — adopt cost-ledger pattern + heartbeat pattern; skip stack/Docker/Postgres |
 | cortextOS adoption | Cherry-pick patterns only | **REOPENED + DEEPENED 2026-05-15** — adopt daemon architecture as v2 runtime spine; also adopt session.jsonl replay, subagent spawn semantics, heartbeat health checks, and the **full Next.js dashboard** (was "fallback") |
 | agentic-os-dashboard | Cherry-pick MCP health check only | **CLOSED 2026-05-15** — Streamlit fallback dropped; full cortextOS dashboard is canonical |
 | iago-os-v2 (MWP parallel project) | PAUSED pending Sebas + MUNET | **ACTIVE** — this doc is the v2 spec; MWP-native framing is not the architecture (filesystem-as-orchestration was wrong fit; cortextOS daemon is the right fit) |
@@ -474,7 +474,7 @@ The decision is *enabled* by the model-independence design above: because the da
 
 **But "SO much faster" does not survive the bytes:** the daemon is I/O-bound. CPU is 1–50 ms/task ≈ **0.01–0.2%** of the 20–120 s a user waits — the seconds live in `claude`/`codex` subprocess token generation, byte-identical in any daemon language (`claudePty.send` returns BEFORE inference, `claude-pty.ts:514`). Goroutines optimize a bottleneck that does not exist. The one user-visible daemon latency — the 5 s poll — is a few-line `fs.watch`/inotify fix in TS, not a 6–9-week rewrite. Today's concurrency ceiling is imaginary (ONE agent on disk, `maxConcurrent=1`). A rewrite now torches 80+ PRs of hardened scar-fixes (anti-zombie, crash-replay, race fixes) for **parity, not progress** — the opposite of the Garry-impressed ship standard.
 
-- **Phase A (now → cutover, ALL TypeScript):** finish Phase 2/3, cut over off OpenClaw, deploy. Don't touch the language. Two cheap TS latency wins are available *if ever needed*: swap the 5 s `setInterval` poll for `fs.watch`/inotify; convert any re-armed cron `wakeCheck` from `spawnSync` to async exec-with-timeout. Cherry-pick odysseus **ideas** (model-independence routing above, plus the deep-research bounded-loop, loop-breaker, and memory-audit safety guards from the eval) as TS behind existing interfaces — each through the review pipeline + iaGO-mandatory cross-model verify.
+- **Phase A (now → cutover, ALL TypeScript):** finish Phase 2/3, cut over off OpenClaw, deploy. Don't touch the language. Two cheap TS latency wins are available *if ever needed*: swap the 5 s `setInterval` poll for `fs.watch`/inotify; convert any re-armed cron `wakeCheck` from `spawnSync` to async exec-with-timeout. Cherry-pick odysseus **ideas** (model-independence routing above, plus the deep-research bounded-loop, loop-breaker, and memory-audit safety guards from the eval) as TS behind existing interfaces — each through the review pipeline + IAGO-mandatory cross-model verify.
 - **Phase B (post-cutover, ONLY if a trigger fires):** a golang **sidecar** for ONE layer first — the file-bus scanner + IPC/health as a static binary with `fsnotify` — keeping the PTY / agent-lifecycle core in TS. Captures the deploy-artifact + event-driven-scan wins without re-deriving the hardened scar-fixes. A full golang daemon rewrite stays **off the table** unless multiple triggers stack, and even then it is sidecar-first + profile-first.
 
 **Flip-to-golang triggers (profile first — the time has consistently been inference + PTY round-trips, both language-invariant):**
@@ -485,7 +485,7 @@ The decision is *enabled* by the model-independence design above: because the da
 4. A measured post-cutover bottleneck survives the cheap TS fixes above.
 5. The team's primary language flips to golang.
 
-**Clone is a category error.** odysseus is Python+JS; its best subsystems (`agent_loop`, `llm_core`, `context_compactor`) reimplement the `claude` CLI's internals, while iaGO's agent IS that CLI in a PTY — there is no seam to drop the code into. Cherry-pick the ~1,100 LOC of genuine *ideas* as TS skills; do not adopt the code.
+**Clone is a category error.** odysseus is Python+JS; its best subsystems (`agent_loop`, `llm_core`, `context_compactor`) reimplement the `claude` CLI's internals, while IAGO's agent IS that CLI in a PTY — there is no seam to drop the code into. Cherry-pick the ~1,100 LOC of genuine *ideas* as TS skills; do not adopt the code.
 
 ---
 
@@ -528,8 +528,8 @@ The decision is *enabled* by the model-independence design above: because the da
 
 Stay scoped:
 
-- **Not a Cursor/Aider/Continue replacement.** Those are IDEs. iaGO v2 is a delivery runtime.
-- **Not a Devin clone.** Devin replaces developers. iaGO v2 augments a 3-person consultancy by giving Santiago + Sebas remote control over the agents that do the work.
+- **Not a Cursor/Aider/Continue replacement.** Those are IDEs. IAGO v2 is a delivery runtime.
+- **Not a Devin clone.** Devin replaces developers. IAGO v2 augments a 3-person consultancy by giving Santiago + Sebas remote control over the agents that do the work.
 - **Not 17-platform messaging.** Telegram only. WhatsApp **explicitly dropped at cutover** (Santiago decision 2026-05-13: "Telegram works fine"). Slack/Discord only on real demand from a paying client.
 - **Not multi-tenant SaaS (internal use).** Per-client directory separation is sufficient. Multi-tenancy stays a possible product angle, not internal infra.
 - **Not Postgres.** SQLite for cost ledger + session state. JSON/JSONL for everything else (cortextOS pattern).
