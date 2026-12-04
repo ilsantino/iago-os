@@ -1,4 +1,4 @@
-# iaGO-OS — Sync skills, agents, and rules to a client project
+# IAGO-OS — Sync skills, agents, and rules to a client project
 # Usage: .\scripts\sync-skills.ps1 -Target ..\acme-dashboard
 #        .\scripts\sync-skills.ps1 -Target ..\acme-dashboard -DryRun
 
@@ -30,7 +30,7 @@ if ($Global) {
     $Target = Resolve-Path $Target
 }
 
-Write-Host "=== iaGO Sync Skills ===" -ForegroundColor Cyan
+Write-Host "=== IAGO Sync Skills ===" -ForegroundColor Cyan
 Write-Host "  Source: $IagoRoot"
 Write-Host "  Target: $Target"
 if ($Global) { Write-Host "  Mode:   GLOBAL (no hooks)" -ForegroundColor Magenta }

@@ -1,4 +1,4 @@
-// iaGO-OS — Post-edit typecheck hook
+// IAGO-OS — Post-edit typecheck hook
 // Event: PostToolUse, Matcher: Edit
 // Runs tsc --noEmit filtered to the edited file.
 
@@ -58,7 +58,7 @@ async function main() {
     // tsc not installed — non-fatal, warn and exit
     const errMsg = err?.message || "";
     if (err?.code === "ENOENT" || errMsg.includes("not found") || errMsg.includes("ENOENT")) {
-      process.stderr.write("iaGO: tsc not found. Run npm install in iaGO-OS root.\n");
+      process.stderr.write("IAGO: tsc not found. Run npm install in IAGO-OS root.\n");
       process.exit(0);
     }
     // Filter to only show errors in the edited file

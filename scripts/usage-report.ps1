@@ -1,4 +1,4 @@
-# iaGO-OS — Usage Report
+# IAGO-OS — Usage Report
 # Reads .iago/state/usage-log.jsonl from one or more project paths
 # and produces a human-readable usage summary.
 #
@@ -28,12 +28,12 @@ foreach ($project in $Projects) {
 
 if ($projectsFound -eq 0) {
     Write-Host ""
-    Write-Host "No usage logs found. Run some iaGO skills first!"
+    Write-Host "No usage logs found. Run some IAGO skills first!"
     exit 0
 }
 
 Write-Host ""
-Write-Host "=== iaGO Usage Report ===" -ForegroundColor Cyan
+Write-Host "=== IAGO Usage Report ===" -ForegroundColor Cyan
 Write-Host "  Projects scanned: $projectsFound"
 Write-Host ""
 

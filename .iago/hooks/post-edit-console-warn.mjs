@@ -1,4 +1,4 @@
-// iaGO-OS — Post-edit console.log warning hook
+// IAGO-OS — Post-edit console.log warning hook
 // Event: PostToolUse, Matcher: Edit
 // Warns about console.log/warn/error in edited JS/TS files.
 

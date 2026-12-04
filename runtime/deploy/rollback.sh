@@ -182,7 +182,7 @@ trap release_remote_lock EXIT
 # ============================================================================
 
 main() {
-  echo "iaGO-OS v2 rollback — wall-clock target 4:00"
+  echo "IAGO-OS v2 rollback — wall-clock target 4:00"
   echo "VPS: ${VPS_USER}@${VPS_HOST}"
   echo "SCRIPT_DIR: ${SCRIPT_DIR}"
   echo "SKIP_TOKEN: ${IAGO_ROLLBACK_SKIP_TOKEN:-0}"

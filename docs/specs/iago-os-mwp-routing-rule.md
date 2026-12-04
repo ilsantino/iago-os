@@ -53,7 +53,7 @@ Auto-loads with this file. Consult before any Write to a `.md` path.
 | Ops runbook (repeatable how-to) | `.iago/_config/runbooks/{slug}.md` |
 | Recurring review pattern | `.iago/learnings/patterns.md` (append) |
 | Client-specific (any of the above) | `clients/{name}/.iago/{same-taxonomy}/` |
-| Public-facing iaGO-OS docs | `README.md` (canonical entry); historical `docs/` content folded into README + rules + runbooks |
+| Public-facing IAGO-OS docs | `README.md` (canonical entry); historical `docs/` content folded into README + rules + runbooks |
 | Domain-skill reference (industry pattern) | `.claude/rules/patterns/{domain}.md` |
 | Phase-cycle artifact (vision / canonical roadmap) | `docs/specs/` (paired with `.iago/research/`) |
 | Stale / superseded plan | `.iago/plans/_archive/{YYYY-MM-{slug}}/` (with roadmap pointer) |

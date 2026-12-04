@@ -1,4 +1,4 @@
-// iaGO-OS — stdin JSON parser for Claude Code hooks
+// IAGO-OS — stdin JSON parser for Claude Code hooks
 // Reads stdin up to 1MB, parses as JSON, returns the parsed object.
 
 const MAX_BYTES = 1024 * 1024; // 1MB

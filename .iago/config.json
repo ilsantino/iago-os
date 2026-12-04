@@ -2,7 +2,7 @@
 	"_note": "These values document intended defaults for future tooling. execute-pipeline.sh hardcodes model selection and review mode — it does not read this file.",
 	"project": {
 		"name": "iago-os",
-		"client": "iaGO AI",
+		"client": "IAGO AI",
 		"type": "internal"
 	},
 	"workflow": {

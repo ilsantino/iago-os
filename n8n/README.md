@@ -2,11 +2,11 @@
 > The bash pipeline handles all stages without n8n. This doc is retained
 > as reference for the n8n approach if needed in future.
 
-# iaGO-OS x n8n — Cross-Session Orchestration
+# IAGO-OS x n8n — Cross-Session Orchestration
 
 ## What This Does
 
-Runs the iaGO execute pipeline (implement → build → review → codex → codex fix → PR) across
+Runs the IAGO execute pipeline (implement → build → review → codex → codex fix → PR) across
 multiple fresh Claude Code sessions. Each step gets clean context — no accumulation.
 
 Single-session problem: implement 3 plans + review + fix cycles hits 90% context fast.
@@ -66,7 +66,7 @@ Workflows → Import from File → select `n8n/workflows/iago-execute-pipeline.j
 Toggle the workflow to Active. It is now listening for webhook POSTs at:
 `http://localhost:5678/webhook/iago-execute`
 
-### 6. Trigger from iaGO
+### 6. Trigger from IAGO
 
 Inside Claude Code:
 

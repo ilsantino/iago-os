@@ -1,4 +1,4 @@
-// iaGO-OS — Safety Guard hook
+// IAGO-OS — Safety Guard hook
 // Event: PreToolUse, Matcher: Bash|Edit|Write|MultiEdit
 // Blocks destructive commands, detects secrets, catches injection attempts.
 
@@ -89,14 +89,14 @@ async function main() {
 
         if (pattern.warn) {
           process.stdout.write(JSON.stringify({
-            hookSpecificOutput: `iaGO WARNING: ${pattern.msg}`,
+            hookSpecificOutput: `IAGO WARNING: ${pattern.msg}`,
           }));
           process.exit(0);
         }
 
         process.stdout.write(JSON.stringify({
           decision: "block",
-          reason: `iaGO: Blocked — ${pattern.msg}`,
+          reason: `IAGO: Blocked — ${pattern.msg}`,
         }));
         process.exit(2);
       }
@@ -108,7 +108,7 @@ async function main() {
       if (secret.re.test(command)) {
         process.stdout.write(JSON.stringify({
           decision: "block",
-          reason: `iaGO: Possible ${secret.msg} in Bash command. Use environment variables instead.`,
+          reason: `IAGO: Possible ${secret.msg} in Bash command. Use environment variables instead.`,
         }));
         process.exit(2);
       }
@@ -124,7 +124,7 @@ async function main() {
     if (/\.\.[/\\]/.test(filePath)) {
       process.stdout.write(JSON.stringify({
         decision: "block",
-        reason: `iaGO: Blocked — path traversal detected in "${filePath}"`,
+        reason: `IAGO: Blocked — path traversal detected in "${filePath}"`,
       }));
       process.exit(2);
     }
@@ -143,7 +143,7 @@ async function main() {
 
             process.stdout.write(JSON.stringify({
               decision: "block",
-              reason: `iaGO: Possible ${secret.msg} detected on line ${i + 1}. Use environment variables instead.`,
+              reason: `IAGO: Possible ${secret.msg} detected on line ${i + 1}. Use environment variables instead.`,
             }));
             process.exit(2);
           }
@@ -157,7 +157,7 @@ async function main() {
         if (inj.re.test(content)) {
           process.stdout.write(JSON.stringify({
             decision: "block",
-            reason: `iaGO: Blocked — ${inj.msg} detected in "${basename(filePath)}"`,
+            reason: `IAGO: Blocked — ${inj.msg} detected in "${basename(filePath)}"`,
           }));
           process.exit(2);
         }
@@ -168,7 +168,7 @@ async function main() {
       if (base64Match) {
         process.stdout.write(JSON.stringify({
           decision: "block",
-          reason: `iaGO: Blocked — large encoded payload (${base64Match[0].length} chars) in "${basename(filePath)}"`,
+          reason: `IAGO: Blocked — large encoded payload (${base64Match[0].length} chars) in "${basename(filePath)}"`,
         }));
         process.exit(2);
       }
@@ -176,4 +176,4 @@ async function main() {
   }
 }
 
-main().catch((err) => { process.stderr.write("iaGO hook crash: " + (err?.message || "unknown") + "\n"); process.exit(2); });
+main().catch((err) => { process.stderr.write("IAGO hook crash: " + (err?.message || "unknown") + "\n"); process.exit(2); });

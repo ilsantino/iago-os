@@ -1,4 +1,4 @@
-# `runtime/` — iaGO-OS v2 Daemon
+# `runtime/` — IAGO-OS v2 Daemon
 
 Polymorphic agent runtime for the v2 daemon. Hosts agents of any execution
 shape (PTY subprocess, HTTP/SDK call, MCP stdio JSON-RPC, webhook/event,

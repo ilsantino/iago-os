@@ -1,4 +1,4 @@
-// iaGO-OS — Post-edit format hook
+// IAGO-OS — Post-edit format hook
 // Event: PostToolUse, Matcher: Edit
 // Runs Biome format on edited files.
 
@@ -25,7 +25,7 @@ async function main() {
   if (!existsSync(filePath)) process.exit(0);
 
   // Skip client sub-projects (clients/**): they carry their own formatter/tooling
-  // (e.g. munet-web uses ESLint, not iaGO-root Biome). Running iaGO-root Biome here
+  // (e.g. munet-web uses ESLint, not IAGO-root Biome). Running IAGO-root Biome here
   // rewrites whole files to tabs/double-quote/semicolons and corrupts their diffs.
   if (/[\\/]clients[\\/]/.test(filePath)) process.exit(0);
 
@@ -47,7 +47,7 @@ async function main() {
     // Biome not installed or format failed — non-fatal
     const msg = err?.message || "";
     if (err?.code === "ENOENT" || msg.includes("not found") || msg.includes("ENOENT")) {
-      process.stderr.write("iaGO: biome not found. Run npm install in iaGO-OS root.\n");
+      process.stderr.write("IAGO: biome not found. Run npm install in IAGO-OS root.\n");
     }
   }
 }

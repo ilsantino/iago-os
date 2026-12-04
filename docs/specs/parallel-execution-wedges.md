@@ -1,4 +1,4 @@
-# Parallel Execution Wedges — iaGO Pipeline Speed
+# Parallel Execution Wedges — IAGO Pipeline Speed
 
 **Status:** Draft, reconstructed 2026-04-27 from `sessions/2026-04-27-iago-os-pipeline-speed.md` (Obsidian)
 **Owner:** Santiago (CEO), iago-os core

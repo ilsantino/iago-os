@@ -166,7 +166,7 @@ T4 (Cline) provides the cleanest pattern, but the real driver is T5: Codex stage
 We are 80% there already (T5 confirms `scripts/review-checks/*.md` exists; just embedded in the pipeline script's prompt blocks). The remaining 20% — promoting to first-class `.iago/checks/*.md` artifacts with directory loading — is ~1d. The capability gain is real: per-client review-rule overrides (a healthcare client can drop in `.iago/checks/phi.md` without touching the pipeline). T4 explicitly notes Continue.dev's check-file pattern as the cleanest steal. M (Cursor's Plans→Tasks→Stages) is cosmetic at our 1–2 parallel-plan scale (T5). N (Devin trajectory ingestion) needs ≥3 same-project summaries to be useful (we have zero). L wins.
 
 **Why preserve Wedge F at all (given counter-pattern flag):**
-T2 explicitly counter-flags Hermes's 17-platform gateway sprawl. Wedge F stays in spec but **scoped to Telegram only**, with Slack as a future expansion vote (open question for council). Per-platform maintenance cost (policy gating, QR-code device flows, reaction-based state) is real — the Hermes pattern shows how this compounds. Stick to one channel for v1, add a second only if real iaGO client distribution demands it.
+T2 explicitly counter-flags Hermes's 17-platform gateway sprawl. Wedge F stays in spec but **scoped to Telegram only**, with Slack as a future expansion vote (open question for council). Per-platform maintenance cost (policy gating, QR-code device flows, reaction-based state) is real — the Hermes pattern shows how this compounds. Stick to one channel for v1, add a second only if real IAGO client distribution demands it.
 
 ---
 
@@ -178,7 +178,7 @@ T2 explicitly counter-flags Hermes's 17-platform gateway sprawl. Wedge F stays i
 
 **Months 5–8:** Re-evaluate deferred wedges. Triggers: (a) Anthropic ships `disabledSkills` setting → reactivate Wedge G full version; (b) skill catalog crosses 80 → reactivate Wedge G; (c) parallel plans cross 3 regularly → reactivate Wedge M; (d) ≥3 same-project summaries exist → reactivate Wedge N.
 
-**Months 9–12:** Trajectory ingestion (Wedge N if reactivated) closes the loop on cross-project memory. Plan-status dashboard (Wedge M if reactivated) supports multi-client capacity. Optional: second messaging gateway (Slack) if iaGO client demand materializes.
+**Months 9–12:** Trajectory ingestion (Wedge N if reactivated) closes the loop on cross-project memory. Plan-status dashboard (Wedge M if reactivated) supports multi-client capacity. Optional: second messaging gateway (Slack) if IAGO client demand materializes.
 
 **Always:** preserve cross-model adversarial gate, severity floors, hub-and-spoke topology, frozen-snapshot rule. These are not negotiable.
 
@@ -192,7 +192,7 @@ T2 explicitly counter-flags Hermes's 17-platform gateway sprawl. Wedge F stays i
 | Wedge M (plan status table in STATE.md) | T4 | Running ≥3 parallel plans regularly |
 | Wedge N (trajectory ingestion from `.iago/summaries/`) | T4 | ≥3 summaries exist on same client project |
 | Architect/editor split (Aider pattern) | T4 | When reasoning model + editing model diverge in cost/quality |
-| Slack gateway (alongside Telegram in Wedge F) | T2 counter-pattern note | Real iaGO client demands it |
+| Slack gateway (alongside Telegram in Wedge F) | T2 counter-pattern note | Real IAGO client demands it |
 | Mid-run `/steer` equivalent | T2 P4 | Anthropic exposes a runtime steering API (currently NONE) |
 | MCP sampling-caps native enforcement | T2 P6 | Anthropic adds native MCP sampling caps; until then, ops constraint only |
 | Hermes ACP editor-server mode | T2 counter-pattern | Never — IDE workflow, not delivery |
@@ -203,13 +203,13 @@ T2 explicitly counter-flags Hermes's 17-platform gateway sprawl. Wedge F stays i
 ## Open Questions for Stage 0.3 Council
 
 1. **Drop count violates cap if we count G as removed.** Is "scope-reduce E + defer G" two removals, or one? Council must rule.
-2. **Wedge L necessity.** Is per-client review-rule override a real iaGO need in 6 weeks, or speculative? If speculative, drop L → Option C (saves ~1d, frees a wedge slot).
-3. **Wedge F scoping.** Telegram only, or Telegram + Slack from day 1? Depends on iaGO client comm distribution (council should provide signal — Santiago has the data).
+2. **Wedge L necessity.** Is per-client review-rule override a real IAGO need in 6 weeks, or speculative? If speculative, drop L → Option C (saves ~1d, frees a wedge slot).
+3. **Wedge F scoping.** Telegram only, or Telegram + Slack from day 1? Depends on IAGO client comm distribution (council should provide signal — Santiago has the data).
 4. **Codex stage 4 cwd misfire.** Standalone PR before Phase 1 cleanup, or first item in cleanup wedge? My read: standalone PR — it blocks munet-web pipeline runs and is a 1–2h fix.
 5. **Wedge K rollback granularity.** Pre-stage checkpoints only, or also pre-fix-loop checkpoints (rollback within stage 3 if a fix iteration breaks an earlier finding)? Affects effort estimate (~2d → ~3d).
 6. **Wave parallelization.** Run Wave 1 wedges in parallel via worktrees, or sequence them? Parallel saves ~3d but stresses the build-gate parallel-mode wedge (06) — already memory-pressured on 16GB Windows.
 7. **Wedge B / Wedge K interaction.** Does the distiller compress checkpoints out of context? If so, K's restoration relies on git refs surviving; design needs explicit checkpoint-storage that distiller does not touch.
-8. **Cleanup wedge (Phase 1) packaging.** One bundled cleanup PR (~13 items), or wedge-grouped cleanup (e.g., separate PRs for branch hygiene, plan-folder consolidation, STATE.md truncation)? Per `feedback_stack_prs`, stack commits on one branch → one PR is the iaGO default; council should confirm.
+8. **Cleanup wedge (Phase 1) packaging.** One bundled cleanup PR (~13 items), or wedge-grouped cleanup (e.g., separate PRs for branch hygiene, plan-folder consolidation, STATE.md truncation)? Per `feedback_stack_prs`, stack commits on one branch → one PR is the IAGO default; council should confirm.
 
 ---
 

@@ -176,7 +176,7 @@ async function persistStatusEvent(
 			code,
 			at: Date.now(),
 			// I5: every adapter-emitted event is keyed on the per-spawn
-			// Claude Code session id so iaGO's session.jsonl events
+			// Claude Code session id so IAGO's session.jsonl events
 			// cross-correlate with Claude Code's own internal session log.
 			claudeCodeSessionId: state.claudeCodeSessionId,
 		});
@@ -336,7 +336,7 @@ async function spawnInternal(
 
 	// I5: per-spawn Claude Code session id. Propagated into the PTY child via
 	// `CLAUDE_CODE_SESSION_ID` so Claude Code's internal session log can be
-	// cross-referenced with iaGO's session.jsonl entries.
+	// cross-referenced with IAGO's session.jsonl entries.
 	const claudeCodeSessionId = crypto.randomUUID();
 	const ptyEnv = {
 		...opts.env,

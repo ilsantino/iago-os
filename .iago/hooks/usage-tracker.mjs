@@ -1,4 +1,4 @@
-// iaGO-OS — Usage Tracking hook
+// IAGO-OS — Usage Tracking hook
 // Events: PostToolUse (Skill + Agent matcher), Stop
 // Logs skill invocations and session summaries to .iago/state/usage-log.jsonl
 
@@ -85,7 +85,7 @@ async function postToolUse(input) {
 
   // Track Agent dispatches
   // Agent type is logged as-is from Claude Code (e.g. "Explore", "general-purpose",
-  // "frontend"). These are valid subagent types — not iaGO profile names.
+  // "frontend"). These are valid subagent types — not IAGO profile names.
   if (toolName === "Agent") {
     const agentType = toolInput.subagent_type || "general-purpose";
 

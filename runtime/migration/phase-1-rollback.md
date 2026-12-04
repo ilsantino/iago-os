@@ -135,12 +135,12 @@ ls runtime/                          # → "No such file or directory"
 ls ~/.iago-os/daemon-state/          # → "No such file or directory"
 git status                           # → clean (or only the rollback commit)
 
-# Existing iaGO pipeline still works
+# Existing IAGO pipeline still works
 bash scripts/execute-pipeline.sh --help   # → usage banner, exit 0
 node --version                       # → v20+ still on PATH
 ```
 
-The existing iaGO review pipeline (`scripts/execute-pipeline.sh`) is unchanged by Phase 1 and continues to operate.
+The existing IAGO review pipeline (`scripts/execute-pipeline.sh`) is unchanged by Phase 1 and continues to operate.
 
 ### 6. Re-run Phase 1 after rollback (if desired)
 
@@ -199,7 +199,7 @@ Expected exit 0 + ≥285 passed + coverage ≥80% per acceptance criterion #2.
 
 ## What rollback does NOT touch
 
-- **`scripts/execute-pipeline.sh`** — the iaGO build pipeline. Untouched by Phase 1.
+- **`scripts/execute-pipeline.sh`** — the IAGO build pipeline. Untouched by Phase 1.
 - **`.claude/`** — agent + skill + rule infrastructure. Untouched.
 - **`.iago/plans/`** — phase planning artifacts. Phase 1's `feature-v2-phase-1-daemon/` folder survives rollback so the plan stack is recoverable.
 - **`.iago/decisions/`** — ADRs. The 2026-05-15 agent-shape-taxonomy ADR remains.

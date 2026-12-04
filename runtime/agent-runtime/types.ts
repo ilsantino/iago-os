@@ -1,5 +1,5 @@
 /**
- * Core types for the iaGO-OS v2 AgentRuntime polymorphic interface.
+ * Core types for the IAGO-OS v2 AgentRuntime polymorphic interface.
  *
  * Sourced verbatim from:
  *   - docs/specs/iago-os-v2-vision.md § Agent Shape Taxonomy + AgentRuntime Interface

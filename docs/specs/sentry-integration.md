@@ -10,7 +10,7 @@ _Date: 2026-05-19 | Status: **Planned** (amended 2026-05-20 to add PostHog split
 
 ## Context
 
-iaGO-OS v2 is a multi-agent OS that hosts arbitrary agent shapes on a Hostinger VPS. The current v2 vision spec (`docs/specs/iago-os-v2-vision.md`) covers the runtime, control plane, dashboard, and preserved pipeline — but does **not** specify error observability, crash trace capture, or auto-fix dispatch on production errors.
+IAGO-OS v2 is a multi-agent OS that hosts arbitrary agent shapes on a Hostinger VPS. The current v2 vision spec (`docs/specs/iago-os-v2-vision.md`) covers the runtime, control plane, dashboard, and preserved pipeline — but does **not** specify error observability, crash trace capture, or auto-fix dispatch on production errors.
 
 The `.claude/rules/layer-triage.md` rule already references "Sentry-trace → fix-dispatch" as a rule-based+AI hybrid pattern. The Sentry MCP (`mcp__sentry__*`) is available via `claude mcp add` but has not yet been configured — install instructions are in `docs/specs/iago-os-v2-master-prompt.md` § "Sentry MCP" install block. Neither is wired into v2 operational planning. This spec closes that gap.
 
@@ -20,7 +20,7 @@ The `.claude/rules/layer-triage.md` rule already references "Sentry-trace → fi
 
 ## Vision
 
-Sentry + PostHog sit across iaGO-OS v2 in five integration layers, each independently valuable, each shippable as a separate workstream. The full vision is: **production errors anywhere in the iaGO fleet (the v2 daemon itself, every client React app, every Lambda function) are observable in real time, queryable from agent reasoning loops, and — for the highest-confidence cases — auto-fixed by a dedicated agent that drives a pipeline PR. LLM cost, latency, and tool-failure telemetry is captured from every pipeline session and queryable by the orchestrator via MCP.**
+Sentry + PostHog sit across IAGO-OS v2 in five integration layers, each independently valuable, each shippable as a separate workstream. The full vision is: **production errors anywhere in the IAGO fleet (the v2 daemon itself, every client React app, every Lambda function) are observable in real time, queryable from agent reasoning loops, and — for the highest-confidence cases — auto-fixed by a dedicated agent that drives a pipeline PR. LLM cost, latency, and tool-failure telemetry is captured from every pipeline session and queryable by the orchestrator via MCP.**
 
 Tool split: **Sentry** owns Layer A (daemon error capture, real-time exception hooks, source maps) and is the **default** for Layer D auto-fix dispatch (its structured event payload + HMAC webhook + issue grouping are battle-tested). **PostHog** owns Layer B (per-client app analytics + errors — free for 3+ users where Sentry's developer plan caps at 1) and Layer E (LLM cost + token + tool-span telemetry via the Claude Code plugin, with zero VPS infra). Layer C is dual-MCP: Sentry MCP for trace context inside a fix loop, PostHog MCP for cost queries ("how many tokens did Munet burn this week?").
 
@@ -245,7 +245,7 @@ On agent exit (success/failure/timeout): write attempt-end to claim file
 
 > **AMENDED 2026-05-20 — VPS-only deployment.** The "On Santiago's machine" install path described below is **canceled** per ADR addendum 2026-05-20 (`.iago/decisions/2026-05-20-posthog-sentry-split-and-memory.md`). Layer E installs on the Hostinger VPS during Phase 3 cred-bootstrap PR; the laptop-side install is dropped because (a) the v2 pipeline moves off the laptop at cutover 2026-05-25, and (b) `claude plugin install posthog` is blocked on an undocumented marketplace as of 2026-05-20. The original implementation steps below stay for reference until Phase 3 author rewrites them against the VPS target.
 
-**Surface:** every `claude -p` session spawned by the iaGO pipeline (Mode 1) on the VPS — implementation, review, fix, codex-fallback, PR creation, @claude tag. Also covers HTTP/SDK adapter Claude SDK calls in Phase 3+. Laptop-side interactive sessions are out of scope for Layer E (telemetry-wise they are noise compared to pipeline runs).
+**Surface:** every `claude -p` session spawned by the IAGO pipeline (Mode 1) on the VPS — implementation, review, fix, codex-fallback, PR creation, @claude tag. Also covers HTTP/SDK adapter Claude SDK calls in Phase 3+. Laptop-side interactive sessions are out of scope for Layer E (telemetry-wise they are noise compared to pipeline runs).
 
 **Tool: PostHog Claude Code plugin** (`claude plugin install posthog`). Documented at [posthog.com/docs/llm-analytics/installation/claude-code](https://posthog.com/docs/llm-analytics/installation/claude-code).
 
@@ -254,7 +254,7 @@ On agent exit (success/failure/timeout): write attempt-end to claim file
 - `$ai_span` events per tool execution: Bash, Read, Edit, Write, Glob, Grep, MCP tool calls — with duration and errors per span
 - `$ai_trace` per completed session: aggregated token totals, total cost, total latency, session metadata
 
-**What this directly addresses for iaGO v2:**
+**What this directly addresses for IAGO v2:**
 - **Cost per client project.** Tag pipeline sessions with `client=munet`, `client=din`, `client=iago-os` (instrument the dispatcher to pass a `POSTHOG_DISTINCT_ID` or custom property at spawn time). Query via Layer C PostHog MCP: "show me last-month cost by client."
 - **Failed tool call detection.** `$ai_span` events with non-zero error counts surface flaky tools without log-grepping `.iago/summaries/`. Cross-session pattern: HogQL query over spans grouped by tool name + error type.
 - **Model cost tracking.** Anthropic Claude vs Codex CLI (when wired in Phase 3+) tracked as separate models in the same dashboard.
@@ -305,7 +305,7 @@ On agent exit (success/failure/timeout): write attempt-end to claim file
 7. **Atomic dedupe at the webhook handler, not the agent.** SQLite UNIQUE insert or O_EXCL claim before spawn. TOCTOU race ruled out.
 8. **Code-scope denylist enforced at spawn time** (pre-LLM dispatch). Sensitive paths never reach the fixer agent's reasoning loop.
 9. **PostHog covers Layer B; Sentry stays on Layer A** (2026-05-20). Sentry's developer free tier is 1-user only — Santiago alone today, Sebas joining Phase 6. PostHog free tier is unlimited team + 1M events. The split keeps Sentry's auto-instrument depth (where it matters most — daemon errors that may trigger Layer D) and uses PostHog's free ceiling for client apps that don't need fix-loop-grade trace fidelity.
-10. **Layer E uses the PostHog Claude Code plugin, not custom instrumentation** (2026-05-20). 2 env vars + `claude plugin install posthog` captures every pipeline session's tokens / cost / tool-spans. Cross-session pattern queries become HogQL one-liners via Layer C PostHog MCP. Rolling our own LLM observability stack (Langfuse, OpenTelemetry) is rejected for current scale — revisit if iaGO ever needs agent-chain debugging that PostHog spans can't express.
+10. **Layer E uses the PostHog Claude Code plugin, not custom instrumentation** (2026-05-20). 2 env vars + `claude plugin install posthog` captures every pipeline session's tokens / cost / tool-spans. Cross-session pattern queries become HogQL one-liners via Layer C PostHog MCP. Rolling our own LLM observability stack (Langfuse, OpenTelemetry) is rejected for current scale — revisit if IAGO ever needs agent-chain debugging that PostHog spans can't express.
 11. **Layer D tool stays Sentry by default; re-evaluate at Phase 10 implementation** (2026-05-20). The fix-dispatch loop depends on Sentry's structured event payload + HMAC webhook + mature issue grouping. PostHog has all three but they're younger. If at Phase 10 the gap has closed AND PostHog Layer B is running clean for 3+ months, the Layer D default may flip to consolidate on PostHog. The Phase 9 Webhook/event shape adapter is source-agnostic so the swap cost is a different SDK + payload parser, not a Layer D redesign.
 
 ---

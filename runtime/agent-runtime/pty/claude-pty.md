@@ -211,7 +211,7 @@ the whole point of fail-closed.
 - **Single-process assumption.** The adapter assumes one `claude` subprocess
   per `AgentHandle`. It does not currently support Claude Code's multi-agent
   spawning, hooks, or sub-agents — those would each need their own handle if
-  surfaced as separate iaGO agents.
+  surfaced as separate IAGO agents.
 - **No transcript rotation.** `outputBuffer` is truncated to the last 4 KB on
   every `onData`, but the persisted `session.jsonl` grows unbounded. Long
   sessions need an explicit rotation policy (plan TBD).

@@ -8,7 +8,7 @@ deterministic layer, not the AI one. Two rules produce every move:
 
   1. A file whose entity has a home in the taxonomy goes to that home.
      Client work lands under `iago/01-clientes/{entity}/`, DIN under `din/`
-     (Santiago keeps DIN separate from iaGO), personal papers under
+     (Santiago keeps DIN separate from IAGO), personal papers under
      `personal/{area}/`.
 
   2. Everything else stays in Downloads but is grouped by *purpose* instead of
@@ -87,7 +87,7 @@ DEST = {
 }
 
 # Sub-routing inside an entity's home, first match wins. Without these, every
-# iaGO file would pile into 04-comercial and every personal file into the root.
+# IAGO file would pile into 04-comercial and every personal file into the root.
 SUBROUTE = {
     "iago": [
         (re.compile(r"\bcsf\b|constancia|opinion-cumplimiento|\brfc\b|factura|"

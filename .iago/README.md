@@ -16,7 +16,7 @@ Mixing L3 and L4 in the same folder forces every reader (human or LLM) to sort t
 ├── README.md             # THIS FILE — start here
 ├── CONTEXT.md            # L1 workspace routing — what lives where
 ├── STATE.md              # current state digest (keep under 80 lines)
-├── config.json           # iaGO project config
+├── config.json           # IAGO project config
 
 ├── plans/                # L3/L4 — implementation plans
 │   ├── feature-{slug}/   # feature-scoped plan stacks
