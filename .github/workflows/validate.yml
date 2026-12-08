@@ -127,3 +127,19 @@ jobs:
         if: steps.presence.outputs.exists == 'true'
         working-directory: runtime
         run: npm run test:gate
+
+  # The GitHub review-fix loop (claude.yml + claude-review-fix.yml and their client
+  # template copies) only ever runs from the default branch, so a regression in it shows
+  # up after merge, on someone else's PR. These tests run the real script text from the
+  # four workflow files: fork PRs skipped, trusted tags only, verdict-based clean
+  # detection, per-tag round count, and the push step in throwaway git repos. Node
+  # built-ins + git + bash only, no npm install.
+  test-review-loop:
+    name: Test Review Loop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: node scripts/test-review-loop.mjs

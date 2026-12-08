@@ -6,12 +6,14 @@ Claude reviews → fixes findings → re-reviews → posts summary → you merge
 
 How the loop behaves (since the 2026-12 port of sentria#626):
 
-- The reviewer (`claude.yml`) is read-only: Opus, up to 150 turns, strict tool
-  list (`--permission-mode default`). It reads every changed file, runs the tests
-  that cover them and reports findings only in its review comment. It cannot edit
-  files, commit, open issues or edit the PR. Read-only is enforced by tool rules,
-  not by the token.
-- The fix agent (`claude-review-fix.yml`) commits but never pushes; the workflow
+- The reviewer (`claude.yml`) is read-only by tool rules: Opus, up to 150 turns,
+  strict tool list (`--permission-mode default`). It reads every changed file, runs
+  the tests that cover them and reports findings only in its review comment; it has
+  no tools to edit files, commit, open issues or edit the PR. That is not a security
+  boundary: the token can write, and running the tests runs the PR's code.
+- Only same-repository PRs are reviewed or fixed. A fork PR is skipped before
+  anything is checked out: the job would run the fork's code next to secrets.
+- The fix agent (`claude-review-fix.yml`) commits and is denied push tools; the workflow
   resets `CLAUDE.md`, `.claude/`, `AGENTS.md`, `.mcp.json`, `.husky/` (and the
   other config paths the action restores from the base branch) and
   `.github/workflows/` to the PR's own state, then pushes with `GH_PAT`. Findings
@@ -20,9 +22,11 @@ How the loop behaves (since the 2026-12 port of sentria#626):
   runs the default branch's copy, so it cannot test the change. Gate it in-session
   (`/dual-adversarial`); `/iago-prfix` skips such PRs.
 - The budget is 5 rounds per @claude tag: each `/iago-prfix` starts a fresh cycle.
+  A round that changes nothing ends the loop with a PR comment, since re-reviewing
+  the same code cannot give a different answer.
 - Comment triggers need an author with write access (OWNER / MEMBER /
-  COLLABORATOR): the job runs `npm ci` on the PR head before the action's own
-  actor check.
+  COLLABORATOR): both the `@claude` tag and the `[claude-review-complete]` signal,
+  and only such a tag resets the round count.
 - Cost: every review is an Opus run with a dependency install and tests, and one
   @claude tag can trigger up to six of them (first review + five re-reviews), on
   the `CLAUDE_CODE_OAUTH_TOKEN` subscription.

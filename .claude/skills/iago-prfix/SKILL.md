@@ -84,8 +84,9 @@ The review-fix loop handles everything after:
 3. `claude.yml` re-reviews → if clean, posts summary → human merges
 4. If still findings → loop repeats (5 rounds per @claude tag)
 
-The reviewer is read-only: it never edits files, commits, opens issues or edits
-the PR. The fix loop never changes `CLAUDE.md`, `.claude/`, `AGENTS.md`,
+The reviewer is read-only by tool rules: it has no tools to edit files, commit,
+open issues or edit the PR (not a security boundary: it runs the PR's tests). Fork
+PRs are skipped, and a round that changes nothing ends the loop. The fix loop never changes `CLAUDE.md`, `.claude/`, `AGENTS.md`,
 `.mcp.json`, `.husky/` (the action swaps in the base branch's copies) or
 `.github/workflows/`; findings there come back as a PR comment — fix them
 locally, then `/iago-prfix` again.

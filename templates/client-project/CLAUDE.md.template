@@ -72,11 +72,12 @@ Implement only what the plan specifies. New ideas go to deferred.
 ## CI Review Rules
 
 When reviewing PRs (triggered by @claude), follow these rules. The review action reads
-this file from the PR's base branch, so a change here applies to PRs opened after it merges.
+this file from the PR's base branch on every run, so a change here applies to every review
+after it reaches that branch, including reviews of PRs already open.
 
 ### Procedure
 - The review job is read-only (`.github/workflows/claude.yml`): no file edits, commits,
-  pushes, issues, PR title/body edits or `gh api` calls. Findings go only in the review
+  pushes, issues, PR title/body edits or `gh api` calls, even through `node` or `npx`. Findings go only in the review
   comment; the fix loop (`claude-review-fix.yml`) applies them.
 - Read every changed file in full (`gh pr diff --name-only`, then Read each), not only the
   diff hunks. `CLAUDE.md`, `.claude/`, `AGENTS.md`, `.mcp.json` and `.husky/` hold the base

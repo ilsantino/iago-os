@@ -13,14 +13,11 @@ on:
   pull_request:
     types: [opened, reopened, assigned]
 
-concurrency:
-  group: claude-review-${{ github.event.issue.number || github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
-
 jobs:
   claude:
-    # Comment triggers need an author with write access: the job installs the PR's
-    # dependencies (npm ci) before the action runs its own actor check.
+    # Comment triggers need an author with write access, and the first step stops fork
+    # PRs: the job runs the PR's own code (npm ci, then the tests the reviewer runs)
+    # before the action makes its own checks.
     if: |
       (
         (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') &&
@@ -34,6 +31,11 @@ jobs:
       )
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # Job-level, so only runs that pass `if` queue. At workflow level every comment on
+    # the PR joins the group, and a newer pending run cancels an older pending one.
+    concurrency:
+      group: claude-review-${{ github.event.issue.number || github.event.pull_request.number || github.ref }}
+      cancel-in-progress: false
     # Read-only. The reviewer writes through the Claude GitHub App token (OIDC, hence
     # id-token: write), and only to its own review comment; the signal step uses GH_PAT.
     # Nothing here needs GITHUB_TOKEN to write. actions: read lets the reviewer read
@@ -45,34 +47,75 @@ jobs:
       id-token: write
       actions: read
     steps:
+      # Fork PRs stop here. The steps after this run the PR's own code (npm ci runs
+      # lifecycle scripts; the reviewer runs tests) in a job that can mint the Claude App
+      # token (id-token: write) and later hands secrets to actions. Who commented says
+      # nothing about who wrote the code, and the action refuses fork PRs only inside its
+      # own step, after the install.
+      - name: Resolve PR
+        id: target
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const n = context.payload.issue?.pull_request
+              ? context.payload.issue.number
+              : context.payload.pull_request?.number;
+            if (!n) {
+              core.setOutput('skip', 'false');
+              core.setOutput('ref', '');
+              return;
+            }
+            const { data: pr } = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: n,
+            });
+            const self = `${context.repo.owner}/${context.repo.repo}`;
+            if (pr.head.repo?.full_name !== self) {
+              core.notice(`PR #${n} comes from ${pr.head.repo?.full_name ?? 'a deleted fork'}: fork PRs are not reviewed in CI.`);
+              core.setOutput('skip', 'true');
+              return;
+            }
+            core.setOutput('skip', 'false');
+            core.setOutput('ref', `refs/pull/${n}/head`);
+
       # Check out the PR head (not the default branch) so `npm ci` installs the PR's
       # lockfile and the reviewer can run the checks the diff touches.
       - uses: actions/checkout@v4
+        if: steps.target.outputs.skip != 'true'
         with:
           fetch-depth: 0
-          ref: ${{ github.event.issue.pull_request && format('refs/pull/{0}/head', github.event.issue.number) || github.event.pull_request && format('refs/pull/{0}/head', github.event.pull_request.number) || '' }}
+          ref: ${{ steps.target.outputs.ref }}
+          persist-credentials: false
 
       # Node toolchain only when the repo has a root package.json. Version from .nvmrc
       # when present, else 20. The npm cache and `npm ci` need a lockfile; without one,
       # `npm install`.
       - name: Detect Node project
         id: node
+        if: steps.target.outputs.skip != 'true'
         run: |
           echo "present=$([ -f package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "nvmrc=$([ -f .nvmrc ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "lockfile=$([ -f package-lock.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v4
-        if: steps.node.outputs.present == 'true'
+        if: steps.target.outputs.skip != 'true' && steps.node.outputs.present == 'true'
         with:
           node-version: ${{ steps.node.outputs.nvmrc != 'true' && '20' || '' }}
           node-version-file: ${{ steps.node.outputs.nvmrc == 'true' && '.nvmrc' || '' }}
           cache: ${{ steps.node.outputs.lockfile == 'true' && 'npm' || '' }}
 
+      # A failed install must not kill the review: missing dependencies show up as
+      # failing checks. pnpm/yarn lockfiles are left alone; without any lockfile nothing
+      # is written to the tree (a new package-lock.json would end up in the PR).
       - name: Install dependencies
-        if: steps.node.outputs.present == 'true'
+        if: steps.target.outputs.skip != 'true' && steps.node.outputs.present == 'true'
+        continue-on-error: true
         run: |
-          if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+          if [ -f package-lock.json ]; then npm ci
+          elif [ -f pnpm-lock.yaml ] || [ -f yarn.lock ]; then echo "::notice::pnpm or yarn lockfile: dependencies not installed"
+          else npm install --no-audit --no-fund --package-lock=false; fi
 
       # Review instructions. iago-os's CLAUDE.md has no "CI Review Rules" section (client
       # repos keep theirs there, from templates/client-project/CLAUDE.md.template), so
@@ -98,11 +141,17 @@ jobs:
       # use_commit_signing: true makes tag mode offer commits only through the
       # mcp__github_file_ops__* tools (denied below) instead of git wrapper scripts.
       # "Read-only" is enforced by these rules, not by the token: the App token can
-      # still write. That stops accidents, not a hostile prompt.
+      # still write, and Bash(npm/npx/node) runs any code. That stops accidents, not a
+      # hostile prompt.
       - uses: anthropics/claude-code-action@v1
+        if: steps.target.outputs.skip != 'true'
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           use_commit_signing: "true"
+          # The CI status tools (mcp__github_ci__*) exist only with this input, on top of
+          # the job's actions: read.
+          additional_permissions: |
+            actions: read
           claude_args: |
             --model claude-opus-5-5
             --max-turns 150
@@ -117,7 +166,7 @@ jobs:
       # This new comment triggers claude-review-fix.yml.
       # MUST use GH_PAT — GITHUB_TOKEN comments can't trigger other workflows.
       - name: Signal review complete
-        if: success() && github.event.issue.pull_request
+        if: success() && github.event.issue.pull_request && steps.target.outputs.skip != 'true'
         uses: actions/github-script@v7
         with:
           github-token: ${{ secrets.GH_PAT }}
