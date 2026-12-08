@@ -6,40 +6,64 @@ Claude reviews → fixes findings → re-reviews → posts summary → you merge
 
 How the loop behaves (since the 2026-12 port of sentria#626):
 
+- Trust boundary: everything the loop acts on comes from someone with write access.
+  The PR's code (no fork PRs), the `@claude` tag, the signal, and the comments the
+  reviewer reads: `include_comments_by_actor` lists only the PR's commenters and
+  reviewers with write access, plus `claude[bot]`. A drive-by comment never reaches
+  the reviewer's prompt. Only PRs trigger it: `@claude` on an issue, or assigning
+  Claude, starts nothing. The summary agent (clean review) reads the whole PR
+  conversation; all it can do is post its summary comment.
 - The reviewer (`claude.yml`) is read-only by tool rules: Opus, up to 150 turns,
   strict tool list (`--permission-mode default`). It reads every changed file, runs
-  the tests that cover them and reports findings only in its review comment; it has
-  no tools to edit files, commit, open issues or edit the PR. That is not a security
-  boundary: the token can write, and running the tests runs the PR's code.
+  the exact check commands it is given (iago-os: the scripts in `validate.yml`;
+  client repos: `npm test`, `npm run`, `npx tsc/vitest/biome`) and reports findings
+  only in its review comment. It has no tools to edit files, commit, open issues,
+  edit the PR, run arbitrary code (`node`, `npx` wildcards) or read unfiltered
+  comments (`gh pr view`). Its token can still write; the tool list is what keeps it
+  read-only.
+- Dependencies install with `npm ci --ignore-scripts` in both workflows: no
+  package's install script runs next to the Claude token. A dependency that needs
+  one (iago-os `runtime/`'s `node-pty`) fails to load; the reviewer reads those
+  checks from the Validate run instead.
 - Only same-repository PRs are reviewed or fixed. A fork PR is skipped before
   anything is checked out: the job would run the fork's code next to secrets.
-- The fix agent (`claude-review-fix.yml`) commits and is denied push tools; the workflow
-  resets `CLAUDE.md`, `.claude/`, `AGENTS.md`, `.mcp.json`, `.husky/` (and the
-  other config paths the action restores from the base branch) and
-  `.github/workflows/` to the PR's own state. Findings in those paths come back as
-  a PR comment for a person.
+- The fix agent (`claude-review-fix.yml`) commits and is denied push tools. It runs
+  with the fix job's own `GITHUB_TOKEN` (`contents: read`), not the Claude App
+  token, so even a push through code it runs fails. The workflow resets `CLAUDE.md`,
+  `.claude/`, `AGENTS.md`, `.mcp.json`, `.husky/` (and the other config paths the
+  action restores from the base branch) and `.github/workflows/` to the PR's own
+  state, drops untracked files, and squashes the round into one commit without the
+  PR's commit hooks. Findings in protected paths come back as a PR comment for a
+  person.
 - `GH_PAT` never sits in a job that runs the PR's code: the signal comment, the
-  push and the re-tag run in jobs of their own. The fix job hands its commits on as
-  a git bundle; the push job checks that they build on the reviewed commit and
-  leave every protected path alone, then fast-forwards the PR branch. The jobs
-  that run PR code still hold the Claude App token (OIDC) and, in the review job,
-  a read-only `GITHUB_TOKEN`.
-- The signal names the commit that was reviewed (`sha=…`). If the PR head moved
-  after the review, no fix round runs: the loop stops with a PR comment.
+  push and the re-tag run in jobs of their own. The fix job hands its commit on as
+  a git bundle; the publish job re-checks that the PR is open and still at the
+  reviewed commit, checks that no commit in the bundle touches a protected path,
+  and pushes with a lease on the reviewed commit, so a branch that moved, was
+  rewound or was deleted rejects the push.
+- The signal names the commit that was reviewed (`sha=…`) and the review comment
+  (`review=…`, the `claude[bot]` comment whose "View job" link points at that run).
+  The fix loop reads exactly that comment, never "the newest `claude[bot]`
+  comment". If the PR head moved after the review, no fix round runs.
 - Never tag a PR that changes `claude.yml` or `claude-review-fix.yml`: the tag
   runs the default branch's copy, so it cannot test the change. Gate it in-session
   (`/dual-adversarial`); `/iago-prfix` skips such PRs.
 - The budget is 5 rounds per @claude tag: each `/iago-prfix` starts a fresh cycle.
-  A round that changes nothing, or whose push fails, ends the loop with a PR
-  comment, since re-reviewing the same code cannot give a different answer.
-- A review is clean only when its last `Verdict:` line says PASS and no Critical,
-  Important or Minor label is left in it; PASS_WITH_CONCERNS and FAIL start a round.
+  Only the loop's own re-tags (posted with `GH_PAT`) count as rounds. Every round
+  that ends without a re-tag posts a `[review-fix-loop]` comment saying why: it
+  changed nothing, the fix job failed, the PR changed meanwhile, the push failed, or
+  the check job hit a GitHub API error. Nothing stops silently.
+- A review is clean only when its last readable `Verdict:` line says PASS and no
+  Critical, Important or Minor label is left in it (bold, colon, parenthesised or
+  as a heading); PASS_WITH_CONCERNS and FAIL start a round. A review without a
+  verdict line is clean only on an explicit clean phrase ("No issues found") or a
+  fully ticked checklist, with no finding.
 - Comment triggers need an author with write access: admin, maintain or write in
   the repository's collaborator permissions (OWNER / MEMBER / COLLABORATOR is only
   a pre-filter, since it includes read-only collaborators). That holds for the
   `@claude` tag, the `[claude-review-complete]` signal and the tag that resets the
   round count.
-- Cost: every review is an Opus run with a dependency install and tests, and one
+- Cost: every review is an Opus run with a dependency install and checks, and one
   @claude tag can trigger up to six of them (first review + five re-reviews), on
   the `CLAUDE_CODE_OAUTH_TOKEN` subscription.
 - `issue_comment` workflows run the DEFAULT branch's copy of the workflow file,
@@ -123,9 +147,9 @@ This token lets workflows post comments that trigger other workflows.
    - **Resource owner:** `bas-labs` (the org that owns your repos)
    - **Repository access:** select **All repositories** (or pick specific ones)
    - **Permissions → Repository permissions:**
-     - `Contents`: **Read and write** (the fix workflow pushes the agent's commits with it)
-     - `Issues`: **Read and write** (signal comments are posted on issues)
-     - `Pull requests`: **Read and write** (fix agent reads PR diff, posts comments)
+     - `Contents`: **Read and write** (the publish job pushes the round's commit with it)
+     - `Issues`: **Read and write** (the signal and the re-tag are PR conversation comments)
+     - `Pull requests`: **Read and write** (PR comments)
      - `Metadata`: **Read-only** (auto-selected, required)
    - All other permissions: leave as **No access**
 4. Click **Generate token**
@@ -208,7 +232,9 @@ When reviewing PRs (triggered by @claude), follow these rules:
   branch's copies during the review: read the PR's version with
   `git show HEAD:<path>`.
 - Run the tests that cover the changed files, plus lint and type-check. A
-  failing suite is a finding; name the suites you ran.
+  failing suite is a finding; name the suites you ran. Dependencies are
+  installed with `--ignore-scripts`: a package that needs its install script
+  fails to load, which is not a finding about the PR.
 
 ### Output
 - Report ONLY actionable findings (things that need to change)
@@ -268,23 +294,19 @@ If the `Claude Code` workflow fires but `Claude Review Fix Loop` does not, the
 
 ### "Resource not accessible by integration"
 
-Both jobs are deliberately narrow; check they match the template:
+Every job is deliberately narrow; check they match the template:
 
 ```yaml
-# claude.yml (reviewer, read-only — it writes only through the Claude App token)
-permissions:
-  contents: read
-  pull-requests: read
-  issues: read
-  id-token: write
-  actions: read
+# claude.yml, claude job (reviewer; it writes only its review, through the Claude App token)
+permissions: { contents: read, pull-requests: read, issues: read, id-token: write, actions: read }
+# claude.yml, signal job (GH_PAT only)
+permissions: {}
 
-# claude-review-fix.yml (pushes go through GH_PAT)
-permissions:
-  contents: read
-  pull-requests: write
-  issues: write
-  id-token: write
+# claude-review-fix.yml
+check:   { contents: read, pull-requests: read, issues: write }        # stop comments
+fix:     { contents: read, pull-requests: write, issues: write }       # agent runs on this GITHUB_TOKEN
+publish: { contents: read, pull-requests: read, issues: write }        # pushes and re-tags with GH_PAT
+summary: { contents: read, pull-requests: write, issues: write, id-token: write }
 ```
 
 ### Review works but fix loop never starts
@@ -292,6 +314,11 @@ permissions:
 The signal comment (`[claude-review-complete]`) must be posted via `GH_PAT`,
 not `GITHUB_TOKEN`. Comments from `GITHUB_TOKEN` cannot trigger other workflows.
 Verify `GH_PAT` is set and has `Issues: Read and write` permission.
+
+The loop starts only from an `@claude` in the PR conversation: on a review-comment
+thread the action answers in the thread and no signal is posted. If the signal is
+there but carries no `review=…`, the signal job could not find the run's finished
+review comment; the fix loop says so in a `[review-fix-loop]` comment.
 
 ### "claude-code-action" fails with auth error
 
@@ -302,11 +329,14 @@ Verify `GH_PAT` is set and has `Issues: Read and write` permission.
 
 ### Fix commits never reach the PR
 
-The fix agent only commits; the `fix` job bundles the commits and the `publish`
-job's `Push fix commits` step pushes them with `GH_PAT` in the push URL, as a
-fast-forward of the PR branch. `GH_PAT` needs `Contents: Read and write`. When
-the push fails (someone pushed in the meantime, or the bundle touches a protected
-path) the run goes red, the loop posts a stop comment and does not re-tag @claude.
+The fix agent only commits; the `fix` job squashes the round into one commit and
+bundles it, and the `publish` job's `Push fix commits` step pushes it with `GH_PAT`
+in the push URL, leased on the reviewed commit (`--force-with-lease`). `GH_PAT`
+needs `Contents: Read and write`. When the push cannot happen (the PR was closed or
+moved during the round, the branch was rewound or deleted, or a commit in the
+bundle touches a protected path) the loop posts a stop comment with the reason and
+does not re-tag @claude. A PAT without the `workflow` permission cannot push any
+commit that touches `.github/workflows/`; the loop never produces one.
 
 ### A finding in CLAUDE.md, .claude/ or .github/workflows/ is never fixed
 
@@ -349,4 +379,4 @@ console.anthropic.com for token management.
 | Claude Code OAuth | https://console.anthropic.com → Settings → Claude Code |
 | Workflow templates | `templates/client-project/.github/workflows/` |
 | Live reference | iago-os `.github/workflows/` (same loop, plus iago-os's own review procedure) |
-| Pipeline script | `scripts/execute-pipeline.sh` (local pipeline, not GitHub) |
+| Pipeline workflow | `.claude/workflows/execute-pipeline.js` (local pipeline, not GitHub) |

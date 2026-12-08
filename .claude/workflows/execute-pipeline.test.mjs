@@ -741,6 +741,35 @@ await test('workflow ABORTS when create-pr-tag returns tagStatus=TAG_FAILED', as
   assert.ok(!h.calls.some((c) => c.label === 'summary'), 'summary stage never runs after a TAG_FAILED abort')
 })
 
+// ── Loop-change guard: a PR that changes the review loop is not tagged ───
+await test('PR_TAG_SCHEMA allows SKIPPED_LOOP_CHANGE and the tag prompt checks the changed files', () => {
+  const m = SRC.match(/const PR_TAG_SCHEMA = \{[\s\S]*?\n\}/)
+  assert.ok(m && m[0].includes("'SKIPPED_LOOP_CHANGE'"), 'tagStatus enum includes SKIPPED_LOOP_CHANGE')
+  const p = SRC.match(/function prTagPrompt[\s\S]*?\n\}/)
+  assert.ok(p, 'prTagPrompt found')
+  assert.ok(p[0].includes('gh pr diff <prNumber> --name-only'), 'the prompt lists the changed files before tagging')
+  assert.ok(p[0].includes('.github/workflows/claude.yml') && p[0].includes('.github/workflows/claude-review-fix.yml'),
+    'the prompt names both loop workflow files')
+  assert.ok(p[0].indexOf('LOOP-CHANGE GUARD') < p[0].indexOf('IDEMPOTENCY FIRST'), 'the guard runs before any comment is posted')
+})
+
+await test('workflow COMPLETES without a tag when create-pr-tag returns SKIPPED_LOOP_CHANGE', async () => {
+  const h = makeHarness(
+    flowRules({
+      prUrl: 'https://github.com/o/r/pull/43',
+      prNumber: '43',
+      branch: 'feat/x',
+      tagStatus: 'SKIPPED_LOOP_CHANGE',
+    }),
+  )
+  const wf = buildWorkflow()
+  const logs = []
+  const out = await wf(h.agent, h.parallel, null, (m) => logs.push(m), h.phase, { ...baseArgs, skipStress: true }, null, null)
+  assert.strictEqual(out.prNumber, '43', 'returns the PR number')
+  assert.ok(h.calls.some((c) => c.label === 'summary'), 'summary stage (and lock release) still runs')
+  assert.ok(logs.some((l) => /NOT tagged/.test(l) && /dual-adversarial/.test(l)), 'the skip is logged with the in-session gate as next step')
+})
+
 // ── Control: a healthy TAGGED run completes ──────────────────────────────
 await test('workflow COMPLETES when create-pr-tag returns tagStatus=TAGGED', async () => {
   const h = makeHarness(

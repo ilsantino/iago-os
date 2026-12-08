@@ -191,6 +191,10 @@ const PR_SCHEMA = {
 // which would ship a PR whose mandatory async @claude review never started while the
 // logs assert it did. With TAG_FAILED the agent reports the failure honestly, the
 // caller aborts, and prUrl/prNumber are preserved for /iago-prfix recovery.
+// SKIPPED_LOOP_CHANGE: the PR changes claude.yml or claude-review-fix.yml. A tag runs
+// the default branch's copy of those workflows, not the PR's, so it cannot test the
+// change and an older loop may push over the PR's own workflow files; such a PR is
+// gated in-session with /dual-adversarial instead (same rule as /iago-prfix step 2).
 const PR_TAG_SCHEMA = {
   type: 'object',
   required: ['prUrl', 'prNumber', 'tagStatus'],
@@ -200,7 +204,7 @@ const PR_TAG_SCHEMA = {
     branch: { type: 'string' },
     tagStatus: {
       type: 'string',
-      enum: ['TAGGED', 'ALREADY_TAGGED', 'SKIPPED_NO_PR_NUMBER', 'TAG_FAILED'],
+      enum: ['TAGGED', 'ALREADY_TAGGED', 'SKIPPED_NO_PR_NUMBER', 'SKIPPED_LOOP_CHANGE', 'TAG_FAILED'],
     },
   },
 }
@@ -558,6 +562,7 @@ STEP A — CREATE OR REUSE THE PR:
 
 STEP B — TAG @claude (only if STEP A yielded a PR number):
 5. If prNumber is EMPTY/missing, set tagStatus="SKIPPED_NO_PR_NUMBER", do NOT post any comment, and return now (the workflow will abort on the missing number).
+5b. LOOP-CHANGE GUARD: list the PR's changed files with gh pr diff <prNumber> --name-only. If that command errors, set tagStatus="TAG_FAILED" and return. If any listed path is exactly .github/workflows/claude.yml or .github/workflows/claude-review-fix.yml, do NOT post any comment: set tagStatus="SKIPPED_LOOP_CHANGE" and return (a tag would run the default branch's older review loop on a PR that changes it).
 6. IDEMPOTENCY FIRST: list existing comments — gh pr view <prNumber> --json comments — and if a comment already tags @claude for review, do NOT post again; set tagStatus="ALREADY_TAGGED". (A duplicate @claude tag races parallel review-fix loops.)
 7. Otherwise post exactly one comment via gh pr comment <prNumber>. The comment text must be:
    - First line: @claude Review this PR thoroughly.
@@ -1195,16 +1200,23 @@ if (noPr) {
   // The PR was created, so the throw preserves prUrl + #prNumber for recovery: the
   // PR is real and re-taggable with /iago-prfix — no work is lost, the run just
   // does not falsely claim the review loop is running.
-  if (pr.tagStatus !== 'TAGGED' && pr.tagStatus !== 'ALREADY_TAGGED') {
+  // SKIPPED_LOOP_CHANGE is a deliberate, verified skip (the PR changes the review loop
+  // itself), not a failure: the run completes and the summary still runs.
+  if (pr.tagStatus === 'SKIPPED_LOOP_CHANGE') {
+    log(
+      `PR #${prNumber} changes the review loop (claude.yml / claude-review-fix.yml): @claude NOT tagged, since a tag would run the default branch's older loop. Gate it in-session with /dual-adversarial before merge.`,
+    )
+  } else if (pr.tagStatus !== 'TAGGED' && pr.tagStatus !== 'ALREADY_TAGGED') {
     throw new Error(
       `@claude tag did not confirm posted (tagStatus="${pr.tagStatus || 'null'}") on PR ${prUrl} (#${prNumber}) — the async review loop has NOT started. The PR exists; tag it manually with /iago-prfix to start the review.`,
     )
+  } else {
+    log(
+      pr.tagStatus === 'ALREADY_TAGGED'
+        ? `@claude already tagged on PR #${prNumber} — async review loop already running`
+        : `tagged @claude on PR #${prNumber} — async GitHub review-fix loop will run`,
+    )
   }
-  log(
-    pr.tagStatus === 'ALREADY_TAGGED'
-      ? `@claude already tagged on PR #${prNumber} — async review loop already running`
-      : `tagged @claude on PR #${prNumber} — async GitHub review-fix loop will run`,
-  )
 }
 
 // Stage 6 — Summary + telemetry + lock release (one merged deterministic agent).

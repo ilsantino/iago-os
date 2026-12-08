@@ -77,14 +77,17 @@ after it reaches that branch, including reviews of PRs already open.
 
 ### Procedure
 - The review job is read-only (`.github/workflows/claude.yml`): no file edits, commits,
-  pushes, issues, PR title/body edits or `gh api` calls, even through `node` or `npx`. Findings go only in the review
-  comment; the fix loop (`claude-review-fix.yml`) applies them.
+  pushes, issues, PR title/body edits or `gh api` calls. Findings go only in the review
+  comment; the fix loop (`claude-review-fix.yml`) applies them. Only comments from people
+  with write access (and earlier Claude reviews) reach the review.
 - Read every changed file in full (`gh pr diff --name-only`, then Read each), not only the
   diff hunks. `CLAUDE.md`, `.claude/`, `AGENTS.md`, `.mcp.json` and `.husky/` hold the base
   branch's copies during the review: read the PR's version with `git show HEAD:<path>`.
-- Run the tests that cover the changed files (`npx vitest run <paths>` or the project's
-  `npm run test:<suite>`), plus the project's lint and type-check scripts. A failing suite
-  is a finding; name the suites you ran in the review.
+- Run the tests that cover the changed files (`npx vitest run <paths>`, `npm test` or the
+  project's `npm run test:<suite>`), plus the project's lint and type-check scripts. A
+  failing suite is a finding; name the suites you ran in the review. Dependencies are
+  installed with `--ignore-scripts`: a package that needs its install script fails to load,
+  which is not a finding about the PR. Say so instead.
 - The fix loop cannot change `CLAUDE.md`, `.claude/`, `AGENTS.md`, `.mcp.json`, `.husky/` or
   `.github/workflows/`: findings there come back as a PR comment for a person to handle.
 
