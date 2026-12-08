@@ -14,17 +14,17 @@ How the loop behaves (since the 2026-12 port of sentria#626):
   Claude, starts nothing. The summary agent (clean review) reads the whole PR
   conversation; all it can do is post its summary comment.
 - The reviewer (`claude.yml`) is read-only by tool rules: Opus, up to 150 turns,
-  strict tool list (`--permission-mode default`). It reads every changed file, runs
-  the exact check commands it is given (iago-os: the scripts in `validate.yml`;
-  client repos: `npm test`, `npm run`, `npx tsc/vitest/biome`) and reports findings
-  only in its review comment. It has no tools to edit files, commit, open issues,
-  edit the PR, run arbitrary code (`node`, `npx` wildcards) or read unfiltered
-  comments (`gh pr view`). Its token can still write; the tool list is what keeps it
-  read-only.
-- Dependencies install with `npm ci --ignore-scripts` in both workflows: no
-  package's install script runs next to the Claude token. A dependency that needs
-  one (iago-os `runtime/`'s `node-pty`) fails to load; the reviewer reads those
-  checks from the Validate run instead.
+  strict tool list (`--permission-mode default`). It reads every changed file and
+  the CI results for the reviewed commit (iago-os: the Validate run) and reports
+  findings only in its review comment. It runs none of the PR's code: no install,
+  tests or scripts, because its job holds the write-capable Claude App token and,
+  after a fix round, the PR's code includes code the fix agent wrote. It has no
+  tools to edit files, commit, open issues, edit the PR or read unfiltered comments
+  (`gh pr view`). **A client repo needs its own CI test workflow** for reviews to
+  cite test results; without one the reviewer says so and reviews the code alone.
+- The fix job installs with `npm ci --ignore-scripts`: no package's install script
+  runs next to the Claude token. A dependency that needs one (iago-os `runtime/`'s
+  `node-pty`) fails to load there; the fix agent says so instead of "fixing" it.
 - Only same-repository PRs are reviewed or fixed. A fork PR is skipped before
   anything is checked out: the job would run the fork's code next to secrets.
 - The fix agent (`claude-review-fix.yml`) commits and is denied push tools. It runs
@@ -38,9 +38,10 @@ How the loop behaves (since the 2026-12 port of sentria#626):
 - `GH_PAT` never sits in a job that runs the PR's code: the signal comment, the
   push and the re-tag run in jobs of their own. The fix job hands its commit on as
   a git bundle; the publish job re-checks that the PR is open and still at the
-  reviewed commit, checks that no commit in the bundle touches a protected path,
-  and pushes with a lease on the reviewed commit, so a branch that moved, was
-  rewound or was deleted rejects the push.
+  reviewed commit, accepts only one non-merge commit whose parent is the reviewed
+  commit and whose tree leaves every protected path alone, and pushes with a lease
+  on the reviewed commit, so a branch that moved, was rewound or was deleted
+  rejects the push.
 - The signal names the commit that was reviewed (`sha=…`) and the review comment
   (`review=…`, the `claude[bot]` comment whose "View job" link points at that run).
   The fix loop reads exactly that comment, never "the newest `claude[bot]`
@@ -52,7 +53,9 @@ How the loop behaves (since the 2026-12 port of sentria#626):
   Only the loop's own re-tags (posted with `GH_PAT`) count as rounds. Every round
   that ends without a re-tag posts a `[review-fix-loop]` comment saying why: it
   changed nothing, the fix job failed, the PR changed meanwhile, the push failed, or
-  the check job hit a GitHub API error. Nothing stops silently.
+  the check job hit a GitHub API error. A review that fails in `claude.yml` shows in
+  the action's tracking comment, or only in the Actions tab when it fails before
+  Claude starts or the signal cannot be posted (an expired `GH_PAT`, for example).
 - A review is clean only when its last readable `Verdict:` line says PASS and no
   Critical, Important or Minor label is left in it (bold, colon, parenthesised or
   as a heading); PASS_WITH_CONCERNS and FAIL start a round. A review without a
@@ -63,7 +66,7 @@ How the loop behaves (since the 2026-12 port of sentria#626):
   a pre-filter, since it includes read-only collaborators). That holds for the
   `@claude` tag, the `[claude-review-complete]` signal and the tag that resets the
   round count.
-- Cost: every review is an Opus run with a dependency install and checks, and one
+- Cost: every review is an Opus run, and one
   @claude tag can trigger up to six of them (first review + five re-reviews), on
   the `CLAUDE_CODE_OAUTH_TOKEN` subscription.
 - `issue_comment` workflows run the DEFAULT branch's copy of the workflow file,
@@ -231,10 +234,9 @@ When reviewing PRs (triggered by @claude), follow these rules:
   `CLAUDE.md`, `.claude/`, `AGENTS.md`, `.mcp.json`, `.husky/` hold the base
   branch's copies during the review: read the PR's version with
   `git show HEAD:<path>`.
-- Run the tests that cover the changed files, plus lint and type-check. A
-  failing suite is a finding; name the suites you ran. Dependencies are
-  installed with `--ignore-scripts`: a package that needs its install script
-  fails to load, which is not a finding about the PR.
+- Run no code from the PR. Read the CI results for this commit with the CI
+  status tools; a failing check is a finding; name the checks you read. Without
+  CI, say so once.
 
 ### Output
 - Report ONLY actionable findings (things that need to change)
@@ -249,7 +251,7 @@ When reviewing PRs (triggered by @claude), follow these rules:
 ### Re-Review (when previous review comments exist)
 - Check if previously flagged findings have been resolved
 - Report only: (1) findings that are STILL unresolved, (2) NEW findings
-- Do NOT re-report findings that were fixed
+- Do NOT re-report findings that were fixed; a severity label marks an open finding
 - If all previous findings are resolved and no new ones, verdict is PASS
 
 Be concise. Findings only. No filler.

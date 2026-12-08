@@ -53,7 +53,9 @@ gh pr view {number} --json number,url,headRefName,baseRefName
 gh pr list --state open --json number,url,headRefName,baseRefName,reviewDecision
 ```
 
-Filter to PRs that have `CHANGES_REQUESTED` or unresolved review comments.
+Filter to PRs with open findings: the latest finished `claude[bot]` review ends in
+`Verdict: FAIL` or `Verdict: PASS_WITH_CONCERNS` (the CI reviewer writes its findings
+only there), or a person requested changes or left unresolved review comments.
 
 ### 2. Skip PRs that change the review loop itself
 
@@ -61,7 +63,7 @@ For each PR, list its changed files. A failed listing is not an empty one, so
 do not tag that PR either:
 
 ```bash
-if files=$(gh pr diff {number} --name-only); then
+if files=$(gh api --paginate "repos/{owner}/{repo}/pulls/{number}/files" --jq '.[].filename'); then
   printf '%s\n' "$files" | grep -E '^\.github/workflows/claude(-review-fix)?\.yml$' && echo "LOOP CHANGE: do not tag"
 else
   echo "LISTING FAILED: do not tag"

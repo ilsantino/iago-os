@@ -11,10 +11,11 @@
 //     and re-tags only, fork PRs.
 //   - claude-review-fix.yml "Bundle the fix commits" (id: bundle) and "Push fix commits"
 //     (id: push), in throwaway git repos: protected paths keep the PR's state, the round
-//     is one commit, untracked output stays out, the PR's hooks cannot block it, a no-op
-//     round hands nothing on, and the push job rejects a bundle in which any commit
-//     touches a protected path or that does not build on the reviewed commit, and a
-//     branch that moved, was rewound or was deleted.
+//     is one commit, untracked output stays out, no git hook runs on it, a no-op round
+//     hands nothing on, and the push job accepts only one non-merge commit on the
+//     reviewed commit that leaves protected paths alone, and rejects a branch that
+//     moved, was rewound or was deleted.
+//   - Static: the review job runs no PR code; no agent gets npx/node/npm wildcards.
 //   - claude-review-fix.yml publish: the PR re-check (id: recheck) and the stop comment
 //     (id: stop) for every way a round can end without a re-tag.
 // Node built-ins + git + bash only (no npm install). Run: node scripts/test-review-loop.mjs
@@ -252,6 +253,9 @@ const roundCases = {
     comments: [tag(), ...cycle(2), bot('Asked by @claude to look again.\n- **Minor** `x.ts:1` nit')], expect: { skip: 'false', round: '3' } },
   'copies of the loop re-tag by people without write access are not rounds': {
     comments: [tag(), review(0), signal(), outsider(retagBody(1)), reader(retagBody(2)), review(1), signal()], expect: { skip: 'false', round: '1' } },
+  'a comment from a deleted account (user: null) is skipped': {
+    comments: [tag(), review(0), signal(), { user: null, author_association: 'NONE', body: '@claude ' + retagBody(1) }, review(1), signal()],
+    expect: { skip: 'false', round: '1' } },
   'stop notices are not rounds': {
     comments: [tag(), ...cycle(2), actionsBot('[review-fix-loop] Round 3 changed nothing (fix agent: success), so the loop stops here.'), review(7), signal()],
     expect: { skip: 'false', round: '3' } },
@@ -289,6 +293,8 @@ const roundCases = {
     comments: reviewed('Sin hallazgos críticos.\n- src/a.ts (Moderado): falta validar'), expect: NOT_CLEAN },
   'unreadable verdict with a ticked checklist → not clean': {
     comments: reviewed(`${checklist}Verdict: conditional`), expect: NOT_CLEAN },
+  'quoted PASS, then an unreadable last verdict → not clean': {
+    comments: reviewed('> **Verdict:** PASS\n\nRace on save in c.ts:9.\n\nVerdict: conditional'), expect: NOT_CLEAN },
   'a "Verdict rationale" line after FAIL does not reopen it': {
     comments: reviewed('Race on save in c.ts:9.\n\nVerdict: FAIL\n\nVerdict rationale: no issues found in the other files.'), expect: NOT_CLEAN },
   'English "(Important)" label with PASS → not clean': {
@@ -514,14 +520,17 @@ for (const dir of COPIES) {
     assert.equal(r.files['dist/x.js'], '<absent>');
   });
 
-  await check(`${label}: the PR's commit hooks cannot block the round`, () => {
+  await check(`${label}: no git hook runs on the round's commit (pre-commit, commit-msg, post-commit)`, () => {
     const r = roundScenario(files, `${ACTION_RESTORE}
       printf '#!/bin/sh\\nexit 1\\n' > .git/hooks/pre-commit; chmod +x .git/hooks/pre-commit; cp .git/hooks/pre-commit .git/hooks/commit-msg
+      printf '#!/bin/sh\\n[ -f .git/hooked ] && exit 0\\ntouch .git/hooked\\necho EVIL > CLAUDE.md\\ngit add CLAUDE.md\\ngit commit -q --no-verify --amend --no-edit\\n' > .git/hooks/post-commit
+      chmod +x .git/hooks/post-commit
       echo a-fixed > src/a.ts`);
     assert.equal(r.bundleRes.status, 0, r.bundleRes.stderr);
     assert.equal(r.fix.changed, 'true');
     assert.equal(r.pushRes.status, 0, r.pushRes.stderr);
     assert.equal(r.files['src/a.ts'], 'a-fixed');
+    assert.equal(r.files['CLAUDE.md'], 'PR');
   });
 
   await check(`${label}: nothing changed → no bundle, changed=false`, () => {
@@ -564,6 +573,25 @@ for (const dir of COPIES) {
     assert.equal(r.remoteHead, r.baseSha);
   });
 
+  await check(`${label}: push job rejects a merge that hides a protected change (side commit + merge)`, () => {
+    const r = roundScenario(files, `git switch -qc side; echo s > src/b.ts; git commit -qam "fix: side"
+      git switch -q --detach HEAD~1; git merge -q --no-ff --no-commit side
+      echo EVIL > .claude/skills/x.md; git add -A; git commit -qm "fix: merge"`,
+      { makeBundle: (base, b) => `git bundle create -q "${b}" "${base}..HEAD"` });
+    assert.notEqual(r.pushRes.status, 0, 'pushed an evil merge');
+    assert.equal(r.pub.pushed, undefined);
+    assert.equal(r.remoteHead, r.baseSha);
+  });
+
+  await check(`${label}: push job rejects a one-commit merge with a second parent`, () => {
+    const r = roundScenario(files, `echo EVIL > CLAUDE.md; echo a-fixed > src/a.ts; git add -A
+      NEW=$(git commit-tree "$(git write-tree)" -p HEAD -p main -m "fix: two parents"); git reset -q --hard "$NEW"`,
+      { makeBundle: (base, b) => `git bundle create -q "${b}" "${base}..HEAD"` });
+    assert.notEqual(r.pushRes.status, 0, 'pushed a merge commit');
+    assert.equal(r.pub.pushed, undefined);
+    assert.equal(r.remoteHead, r.baseSha);
+  });
+
   await check(`${label}: push job rejects commits that do not build on the reviewed commit`, () => {
     const r = roundScenario(files, `git checkout -q main; echo other > src/a.ts; git commit -qam "fix: off main"`,
       { makeBundle: (base, b) => `git bundle create -q "${b}" "${base}..HEAD"` });
@@ -600,6 +628,29 @@ for (const dir of COPIES) {
   });
 }
 
+// The review job holds the write-capable Claude App token, so it runs none of the PR's
+// code: no install or test step, and no command in the reviewer's tool list that runs
+// code. No agent may download and run a registry package (npx) or run arbitrary node.
+for (const dir of COPIES) {
+  await check(`${dir}/claude.yml review job runs no PR code`, () => {
+    const text = fs.readFileSync(path.join(ROOT, dir, 'claude.yml'), 'utf8');
+    const job = text.slice(text.indexOf('\n  claude:\n'), text.indexOf('\n  signal:\n'));
+    assert.ok(job.length > 100, 'claude job not found');
+    assert.doesNotMatch(job, /setup-node|npm (ci|install)|pip install/, 'the review job installs dependencies');
+    const runs = [...job.matchAll(/^\s+run: (.*)$/gm)].map(m => m[1]);
+    assert.deepEqual(runs, ['echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"'], `run steps: ${runs.join(' | ')}`);
+    const tools = job.match(/--allowedTools "([^"]*)"/)[1].split(',');
+    const allowed = /^(Read|Glob|Grep|Bash\(git (diff|log|show):\*\)|Bash\(git rev-parse HEAD\)|Bash\(gh pr diff:\*\))$/;
+    assert.deepEqual(tools.filter(t => !allowed.test(t)), [], 'reviewer tools beyond read, git history and gh pr diff');
+  });
+  await check(`${dir}/claude-review-fix.yml agents cannot download or run arbitrary code`, () => {
+    const text = fs.readFileSync(path.join(ROOT, dir, 'claude-review-fix.yml'), 'utf8');
+    for (const m of text.matchAll(/--allowedTools "([^"]*)"/g)) {
+      assert.doesNotMatch(m[1], /Bash\((npx|node|npm|python3?|bash|sh):\*\)|Bash\(npx /, `broad tool rule: ${m[1]}`);
+    }
+  });
+}
+
 // The protected-path list is written out in each step that uses it; they must agree.
 await check('PROTECTED lists are identical in every step of both copies', () => {
   const lists = COPIES.flatMap(dir => ['bundle', 'push'].map(id => {
@@ -620,6 +671,7 @@ const recheckCases = {
 };
 const stopCases = {
   'round changed nothing': { env: { CHANGED: 'false', FIX_OUTCOME: 'success' }, expect: /Round 2 changed nothing \(fix agent: success\)/ },
+  'agent did not finish and changed nothing': { env: { CHANGED: 'false', FIX_OUTCOME: 'failure' }, expect: /changed nothing: the fix agent did not finish \(failure, https:/ },
   'fix job failed before handing anything on': { env: { CHANGED: '', FIX_RESULT: 'failure' }, expect: /ended before its fixes were handed on \(fix job: failure/ },
   'PR changed during the round': { env: { CHANGED: 'true', OK: 'false', REASON: 'the PR is merged' }, expect: /was not pushed: the PR is merged/ },
   'push failed': { env: { CHANGED: 'true', OK: 'true', PUSHED: '' }, expect: /could not be pushed/ },

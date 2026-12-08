@@ -11,8 +11,10 @@ name: Claude Review Fix Loop
 #
 # Loop: claude.yml (review + signal) → this (fix) → tag @claude → claude.yml
 # Breaks when: the review is clean, or 5 fix rounds since the latest human
-# @claude tag. Every other way a round ends (nothing changed, PR moved, a job
-# failed) posts a [review-fix-loop] stop comment on the PR.
+# @claude tag. Every other way a round of THIS workflow ends (nothing changed, PR
+# moved, a job failed) posts a [review-fix-loop] stop comment on the PR. A review
+# that fails in claude.yml shows in the action's tracking comment, or only in the
+# Actions tab when it fails before Claude starts or the signal cannot be posted.
 #
 # Jobs:
 #   check   — reads the review and decides; runs no PR code.
@@ -93,8 +95,8 @@ jobs:
             };
 
             const signal = context.payload.comment;
-            if (!(await canWrite(signal.user.login))) {
-              return stop(`Signal from ${signal.user.login}, who has no write access: ignored.`);
+            if (!signal.user || !(await canWrite(signal.user.login))) {
+              return stop(`Signal from ${signal.user?.login ?? 'a deleted account'}, who has no write access: ignored.`);
             }
 
             const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
@@ -120,7 +122,7 @@ jobs:
             // finished …"), on this PR, by claude[bot]. Never "the newest claude[bot]
             // comment": runs overlap, and a summary or an unfinished review can be newer.
             const { data: reviewComment } = await github.rest.issues.getComment({ owner, repo, comment_id: reviewId });
-            if (reviewComment.user.login !== 'claude[bot]' || !reviewComment.issue_url.endsWith(`/issues/${prNumber}`)
+            if (reviewComment.user?.login !== 'claude[bot]' || !reviewComment.issue_url.endsWith(`/issues/${prNumber}`)
               || !reviewComment.body.trimStart().startsWith('**Claude finished')) {
               return stop(`Comment ${reviewId} is not a finished claude[bot] review on this PR.`,
                 `${NOTE} The review-complete signal points at comment ${reviewId}, which is not a finished Claude review on this PR, so no fix round runs.`);
@@ -142,7 +144,8 @@ jobs:
             // cap by commenting "@claude". No human tag → the cycle is the whole PR.
             const TAG = /(^|\s)@claude([\s.,!?;:]|$)/i;
             const TRUSTED = ['OWNER', 'MEMBER', 'COLLABORATOR'];
-            const isBot = c => c.user.type === 'Bot' || c.user.login.endsWith('[bot]');
+            // A comment's user can be null (deleted account): never trusted, never a review.
+            const isBot = c => !c.user || c.user.type === 'Bot' || c.user.login.endsWith('[bot]');
             const trusted = async c => !isBot(c) && TRUSTED.includes(c.author_association) && await canWrite(c.user.login);
             let tagIndex = -1;
             for (let i = comments.length - 1; i >= 0; i--) {
@@ -206,13 +209,14 @@ jobs:
             // A verdict line decides when there is one (CI review rules: PASS = no findings,
             // PASS_WITH_CONCERNS = Minor only, FAIL = Critical/Important). The loop fixes
             // every severity, so only PASS is clean, and only with no severity label left
-            // in the review. The LAST readable verdict counts: a review can quote an earlier
-            // one ("> Verdict: PASS"), and a later line such as "Verdict rationale: …" is not
-            // a verdict. Accepted: "Verdict: FAIL", "**Verdict:** PASS", "### Final verdict —
-            // PASS", "Veredicto: PASS", and the value on the next line after a bare
-            // "## Verdict" heading. A tracking-checklist item such as
-            // "- [ ] Verdict (PASS / PASS_WITH_CONCERNS / FAIL)" is not a verdict line.
-            const VERDICT = /^[ \t>*_#-]*(?:(?:final|overall)\s+)?(?:verdict|veredicto)(?:\s+final)?\b[ \t*_]*[:—–-]?(.*)$/i;
+            // in the review. The LAST verdict line counts: a review can quote an earlier one
+            // ("> Verdict: PASS"). If that last line cannot be read ("Verdict: conditional"),
+            // the verdict is unknown, never an earlier quoted one. A verdict line is the word
+            // followed by a separator or the end of the line: "Verdict: FAIL", "**Verdict:**
+            // PASS", "### Final verdict — PASS", "Veredicto: PASS", or a bare "## Verdict"
+            // heading with the value on the next line. "Verdict rationale: …" and a
+            // tracking-checklist item such as "- [ ] Verdict (PASS / … / FAIL)" are not.
+            const VERDICT = /^[ \t>*_#-]*(?:(?:final|overall)\s+)?(?:verdict|veredicto)(?:\s+final)?[ \t*_]*(?:[:—–-]|$)(.*)$/i;
             // "**PASS_WITH_CONCERNS**", "PASS\_WITH\_CONCERNS", "pass-with-concerns",
             // "PASS (with concerns)" and "✅ PASS" all normalise to words.
             const readVerdict = text => {
@@ -229,7 +233,7 @@ jobs:
               const m = reviewLines[i].match(VERDICT);
               if (!m) continue;
               const text = /[a-z]/i.test(m[1]) ? m[1] : (reviewLines.slice(i + 1).find(l => l.trim()) ?? '');
-              verdict = readVerdict(text) ?? verdict ?? 'unknown';
+              verdict = readVerdict(text) ?? 'unknown';
             }
             // Without a verdict: a clean phrase, or a fully ticked checklist, with no finding.
             // An unreadable verdict ("Verdict: conditional") gets only the clean phrase.
@@ -243,7 +247,7 @@ jobs:
             // "## Review Summary"). Prevents summary→signal→summary loops, while a later
             // cycle (a new tag) still gets its own summary.
             const summaryAlreadyPosted = cycle.some(c =>
-              c.user.login === 'claude[bot]' && c.body.trimStart().toLowerCase().startsWith('## review summary')
+              c.user?.login === 'claude[bot]' && c.body.trimStart().toLowerCase().startsWith('## review summary')
             );
             if (summaryAlreadyPosted && isClean) {
               return stop('Summary already posted and review is clean — stopping loop');
@@ -416,13 +420,14 @@ jobs:
       # state in the reviewed commit, then the round is squashed, so no pushed commit
       # touches one, not even an agent commit the reset undid.
       #
-      # .github/workflows is protected too: a review loop must never rewrite its own (or
-      # any) workflow file, and GitHub refuses a push in which any commit changes a
-      # workflow file unless GH_PAT has the workflow permission.
+      # .github/workflows is protected too: the loop never rewrites the repository's
+      # workflow files, and GitHub refuses a push in which any commit changes one unless
+      # GH_PAT has the workflow permission.
       #
       # Only tracked files are taken (git add -u): build and test output the agent leaves
-      # untracked stays out. --no-verify: the PR's own commit hooks do not get a vote on
-      # the workflow's commit. always(): a timed-out agent's commits are still handed on.
+      # untracked stays out. core.hooksPath=/dev/null: no hook (pre-commit, commit-msg,
+      # post-commit, including one the agent wrote into .git/hooks) runs on the
+      # workflow's commit. always(): a timed-out agent's commits are still handed on.
       # The commit leaves as a git bundle; the publish job checks and pushes it.
       - name: Bundle the fix commits
         id: bundle
@@ -447,7 +452,7 @@ jobs:
             echo "No changes to hand on"
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
-            git commit -q --no-verify -m "fix: review findings (round ${ROUND})" -m "${AGENT_COMMITS:-Uncommitted edits from the fix agent.}"
+            git -c core.hooksPath=/dev/null commit -q -m "fix: review findings (round ${ROUND})" -m "${AGENT_COMMITS:-Uncommitted edits from the fix agent.}"
             git bundle create "$BUNDLE" "$BASE_SHA..HEAD"
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
@@ -507,8 +512,10 @@ jobs:
           path: ${{ runner.temp }}/fix
 
       # The bundle comes from a job that ran PR code, so it is checked before GH_PAT
-      # touches it: it must build on the reviewed commit, and no commit in it may touch a
-      # protected path. The push is leased to the reviewed commit: it goes through only
+      # touches it. It must have exactly the shape the bundle step makes: one commit,
+      # not a merge, whose only parent is the reviewed commit, and that changes no
+      # protected path (a tree diff, which also sees what a merge would hide from
+      # `git log`). The push is leased to the reviewed commit: it goes through only
       # while the branch is exactly that commit, so a branch that moved forward, was
       # rewound or was deleted rejects it.
       - name: Push fix commits
@@ -526,12 +533,12 @@ jobs:
           git bundle verify -q "$BUNDLE"
           git fetch -q --no-tags "$BUNDLE" HEAD
           NEW=$(git rev-parse FETCH_HEAD)
-          if ! git merge-base --is-ancestor "$BASE_SHA" "$NEW"; then
-            echo "::error::The fix commits do not build on the reviewed commit $BASE_SHA"; exit 1
+          if [ "$(git rev-list --count "$BASE_SHA..$NEW")" != 1 ] || [ "$(git rev-parse "$NEW^@")" != "$BASE_SHA" ]; then
+            echo "::error::The bundle is not one commit on the reviewed commit $BASE_SHA"; exit 1
           fi
-          TOUCHED=$(git log --format= --name-only "$BASE_SHA..$NEW" -- "${PROTECTED[@]}" | sort -u)
+          TOUCHED=$(git diff --name-only "$BASE_SHA" "$NEW" -- "${PROTECTED[@]}")
           if [ -n "$TOUCHED" ]; then
-            echo "::error::A fix commit touches a protected path:"; echo "$TOUCHED"; exit 1
+            echo "::error::The fix commit touches a protected path:"; echo "$TOUCHED"; exit 1
           fi
           if git diff --quiet "$BASE_SHA" "$NEW"; then
             echo "::error::The bundle changes nothing"; exit 1
@@ -553,8 +560,8 @@ jobs:
           github-token: ${{ secrets.GH_PAT }}
           script: |
             const suffix = process.env.FIX_OUTCOME === 'success'
-              ? 'Check all existing review comments and verify fixes are correct.'
-              : 'Fix agent hit issues — check if partial fixes were applied.';
+              ? 'Verify the fixes. Report only findings still open and new ones; do not list resolved ones.'
+              : 'The fix agent did not finish; check which fixes landed. Report only findings still open and new ones.';
             await github.rest.issues.createComment({
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -581,8 +588,9 @@ jobs:
         with:
           script: |
             const e = process.env;
-            const why = e.CHANGED === 'false'
-              ? `changed nothing (fix agent: ${e.FIX_OUTCOME || 'unknown'}). The remaining findings need a person`
+            const why = e.CHANGED === 'false' && e.FIX_OUTCOME === 'success'
+              ? 'changed nothing (fix agent: success). The remaining findings need a person'
+              : e.CHANGED === 'false' ? `changed nothing: the fix agent did not finish (${e.FIX_OUTCOME || 'unknown'}, ${e.RUN_URL})`
               : e.CHANGED !== 'true' ? `ended before its fixes were handed on (fix job: ${e.FIX_RESULT}, ${e.RUN_URL})`
               : e.OK === 'false' ? `was not pushed: ${e.REASON}`
               : e.PUSHED !== 'true' ? `could not be pushed (${e.RUN_URL})`

@@ -83,11 +83,12 @@ after it reaches that branch, including reviews of PRs already open.
 - Read every changed file in full (`gh pr diff --name-only`, then Read each), not only the
   diff hunks. `CLAUDE.md`, `.claude/`, `AGENTS.md`, `.mcp.json` and `.husky/` hold the base
   branch's copies during the review: read the PR's version with `git show HEAD:<path>`.
-- Run the tests that cover the changed files (`npx vitest run <paths>`, `npm test` or the
-  project's `npm run test:<suite>`), plus the project's lint and type-check scripts. A
-  failing suite is a finding; name the suites you ran in the review. Dependencies are
-  installed with `--ignore-scripts`: a package that needs its install script fails to load,
-  which is not a finding about the PR. Say so instead.
+- Run no code from the PR: no installs, tests or scripts (the review job holds a
+  write-capable token). Read the results of the repository's CI checks for this commit
+  (`git rev-parse HEAD`) with the CI status tools. A failing check is a finding; name the
+  checks you read. If CI has not finished, check again; if it is still running when you
+  are done, name the checks you could not verify, without a severity label. A repository
+  without CI gets a review without check results: say so once.
 - The fix loop cannot change `CLAUDE.md`, `.claude/`, `AGENTS.md`, `.mcp.json`, `.husky/` or
   `.github/workflows/`: findings there come back as a PR comment for a person to handle.
 
@@ -104,7 +105,8 @@ after it reaches that branch, including reviews of PRs already open.
 ### Re-Review (when previous review comments exist)
 - Check if previously flagged findings have been resolved
 - Report only: (1) findings that are STILL unresolved, (2) NEW findings
-- Do NOT re-report findings that were fixed
+- Do NOT re-report findings that were fixed, and put a severity label only on a finding
+  that is still open (the fix loop reads every label as an open finding)
 - If all previous findings are resolved and no new ones, verdict is PASS
 
 ## Project Context

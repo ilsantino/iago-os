@@ -16,8 +16,7 @@ on:
 jobs:
   claude:
     # Comment triggers need an author with write access, and the first step stops fork
-    # PRs: the job runs the PR's own code (the checks the reviewer runs) before the
-    # action makes its own checks.
+    # PRs before anything is checked out.
     if: |
       contains(github.event.comment.body, '@claude') &&
       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) && (
@@ -45,8 +44,8 @@ jobs:
       conclusion: ${{ steps.review.outputs.conclusion }}
       sha: ${{ steps.reviewed.outputs.sha }}
     steps:
-      # Gates before any PR code runs (the reviewer runs the PR's checks) in a job that
-      # can mint the Claude App token (id-token: write):
+      # Gates before the PR is checked out in a job that can mint the Claude App token
+      # (id-token: write):
       # - whoever triggered the run has write access, from the collaborator-permission
       #   API (maintain counts as write). author_association in `if:` above also lets
       #   read-only collaborators through.
@@ -103,8 +102,11 @@ jobs:
             core.setOutput('ref', `refs/pull/${n}/head`);
             core.setOutput('actors', [...actors].join(','));
 
-      # Check out the PR head (not the default branch) so the install uses the PR's
-      # lockfile and the reviewer can run the suites the diff touches.
+      # Check out the PR head (not the default branch) so the reviewer reads the PR's
+      # files. This job runs none of the PR's code: no install, no tests, no scripts.
+      # Anything it ran could use the App token this job holds (the action puts it on
+      # `origin` and in the environment), and after a fix round the PR's code includes
+      # code the fix agent wrote. Check results come from CI instead.
       # Credentials stay persisted (the default): in tag mode the action fetches the PR
       # head with them before it sets up its own (claude-code-action src/modes/tag,
       # setupBranch), so without them every review of a private repo fails. The token
@@ -115,40 +117,9 @@ jobs:
           fetch-depth: 0
           ref: ${{ steps.target.outputs.ref }}
 
-      # Node toolchain only when the repo has a root package.json. Version from .nvmrc
-      # when present, else 20. The npm cache and `npm ci` need a lockfile; without one,
-      # `npm install`.
-      - name: Detect Node project
-        id: node
-        if: steps.target.outputs.skip == 'false'
-        run: |
-          echo "present=$([ -f package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          echo "nvmrc=$([ -f .nvmrc ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          echo "lockfile=$([ -f package-lock.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/setup-node@v4
-        if: steps.target.outputs.skip == 'false' && steps.node.outputs.present == 'true'
-        with:
-          node-version: ${{ steps.node.outputs.nvmrc != 'true' && '20' || '' }}
-          node-version-file: ${{ steps.node.outputs.nvmrc == 'true' && '.nvmrc' || '' }}
-          cache: ${{ steps.node.outputs.lockfile == 'true' && 'npm' || '' }}
-
-      # A failed install must not kill the review: missing dependencies show up as
-      # failing checks. --ignore-scripts: no package's install script runs in a job that
-      # can mint the Claude App token (as in sentria#626). pnpm/yarn lockfiles are left
-      # alone; without any lockfile nothing is written to the tree (a new
-      # package-lock.json would end up in the PR).
-      - name: Install dependencies
-        if: steps.target.outputs.skip == 'false' && steps.node.outputs.present == 'true'
-        continue-on-error: true
-        run: |
-          if [ -f package-lock.json ]; then npm ci --ignore-scripts
-          elif [ -f pnpm-lock.yaml ] || [ -f yarn.lock ]; then echo "::notice::pnpm or yarn lockfile: dependencies not installed"
-          else npm install --ignore-scripts --no-audit --no-fund --package-lock=false; fi
-
       # Review instructions: the project's CLAUDE.md "CI Review Rules" section (shipped by
       # iago-os templates/client-project/CLAUDE.md.template): read every changed file in
-      # full, run the suites that cover it, report in the review comment only.
+      # full, read the CI results that cover it, report in the review comment only.
       # custom_instructions is not a valid v1 input — it was silently ignored.
       #
       # On a PR the action restores CLAUDE.md, .claude/, AGENTS.md, .mcp.json, .husky/
@@ -161,17 +132,17 @@ jobs:
       #   review can approve tools outside --allowedTools (that is how Sentria's
       #   reviewer opened an issue and rewrote a PR body, sentria#626). Default mode
       #   denies anything no allow rule covers, so the list below is strict.
-      # - --allowedTools: read, git history, `gh pr diff`, and the project's test commands
-      #   (npm test, npm run, npx tsc/vitest/biome), nothing that reads unfiltered PR
-      #   comments (no `gh pr view`). Tag mode adds its own read tools, the CI status tools
-      #   and the tool that updates the review comment.
+      # - --allowedTools: read, git history and `gh pr diff`; nothing that runs the PR's
+      #   code and nothing that reads unfiltered PR comments (no `gh pr view`). Tag mode
+      #   adds its own read tools, the CI status tools and the tool that updates the
+      #   review comment.
       # - --disallowedTools: no file edits, commits, pushes, issues, PR edits or raw API
       #   calls, even if a broader rule would allow them.
       # use_commit_signing: true makes tag mode offer commits only through the
       # mcp__github_file_ops__* tools (denied below) instead of git wrapper scripts.
       # The App token can still write. What keeps the reviewer read-only is that it runs
-      # only the project's own test commands (code from a write-access author, never a
-      # fork) and reads only comments from write-access authors (include_comments_by_actor).
+      # no code from the PR and reads only comments from write-access authors
+      # (include_comments_by_actor).
       - uses: anthropics/claude-code-action@v1
         id: review
         if: steps.target.outputs.skip == 'false'
@@ -187,7 +158,7 @@ jobs:
             --model claude-opus-5-5
             --max-turns 150
             --permission-mode default
-            --allowedTools "Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git rev-parse HEAD),Bash(gh pr diff:*),Bash(npm test:*),Bash(npm run:*),Bash(npx tsc:*),Bash(npx vitest:*),Bash(npx biome:*)"
+            --allowedTools "Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git rev-parse HEAD),Bash(gh pr diff:*)"
             --disallowedTools "Edit,MultiEdit,Write,NotebookEdit,Bash(git commit:*),Bash(git push:*),Bash(git add:*),Bash(gh issue:*),Bash(gh pr edit:*),Bash(gh pr create:*),Bash(gh pr merge:*),Bash(gh api:*),mcp__github_file_ops__commit_files,mcp__github_file_ops__delete_files"
 
       # The commit Claude reviewed: tag mode checks out the PR head as it is when the

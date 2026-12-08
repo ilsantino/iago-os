@@ -20,6 +20,12 @@ verdict_source: .iago/research/2026-05-11-routines-bind-viability.md
 > allocate budget for the bind + smoke + monitoring. Skipping any of
 > the three steps is a violation of the canonical roadmap and of this
 > runbook's intent.
+>
+> The guards below predate the 2026-12 port of sentria#626 (iago-os #109).
+> The workflow loop's current rules (review bound by `review=<id>`, verdict
+> line first, write-access checks, fork skip, one-commit leased push) are in
+> `.iago/_config/runbooks/github-pipeline-setup.md`; a future routine must
+> match those, not the guards here.
 
 Operator-facing runbook for the iaGO async review-fix loop. As of
 2026-05-11, **no `/routines` bind exists**; the canonical path is the
