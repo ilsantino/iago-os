@@ -63,7 +63,7 @@ For each PR, list its changed files. A failed listing is not an empty one, so
 do not tag that PR either:
 
 ```bash
-if files=$(gh api --paginate "repos/{owner}/{repo}/pulls/{number}/files" --jq '.[].filename'); then
+if files=$(gh api --paginate "repos/{owner}/{repo}/pulls/{number}/files" --jq '.[] | .filename, (.previous_filename // empty)'); then
   printf '%s\n' "$files" | grep -E '^\.github/workflows/claude(-review-fix)?\.yml$' && echo "LOOP CHANGE: do not tag"
 else
   echo "LISTING FAILED: do not tag"
@@ -91,12 +91,14 @@ The review-fix loop handles everything after:
 3. `claude.yml` re-reviews → if clean, posts summary → human merges
 4. If still findings → loop repeats (5 rounds per @claude tag)
 
-The reviewer is read-only by tool rules: it has no tools to edit files, commit,
-open issues or edit the PR (not a security boundary: it runs the PR's tests). Fork
-PRs are skipped, and a round that changes nothing ends the loop. The fix loop never changes `CLAUDE.md`, `.claude/`, `AGENTS.md`,
-`.mcp.json`, `.husky/` (the action swaps in the base branch's copies) or
-`.github/workflows/`; findings there come back as a PR comment — fix them
-locally, then `/iago-prfix` again.
+The reviewer is read-only: it runs no PR code (no installs, tests, scripts or repo
+hooks), reads the changed files and the PR's CI results, reads comments only from
+write-access users, and has no tools to edit files, commit, open issues or edit the
+PR. Fork PRs, and PRs whose author is a bot or lacks write access, get no fix rounds;
+a round that changes nothing ends the loop. The fix loop never changes `CLAUDE.md`,
+`.claude/`, `AGENTS.md`, `.mcp.json`, `.husky/` (the action swaps in the base branch's
+copies), `.npmrc`, `bunfig.toml` or `.github/workflows/`, in any letter case; findings
+there come back as a PR comment — fix them locally, then `/iago-prfix` again.
 
 ### 4. Report
 

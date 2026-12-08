@@ -751,27 +751,54 @@ await test('PR_TAG_SCHEMA allows SKIPPED_LOOP_CHANGE and the tag prompt checks t
   assert.ok(p[0].includes('.github/workflows/claude.yml') && p[0].includes('.github/workflows/claude-review-fix.yml'),
     'the prompt names both loop workflow files')
   assert.ok(p[0].indexOf('LOOP-CHANGE GUARD') < p[0].indexOf('IDEMPOTENCY FIRST'), 'the guard runs before any comment is posted')
+  assert.ok(p[0].includes('loopFiles'), 'the prompt asks for the matched paths')
+  assert.ok(p[0].includes('previous_filename'), 'a loop file renamed away still counts')
+  assert.ok(m[0].includes('loopFiles'), 'PR_TAG_SCHEMA carries loopFiles')
 })
 
-await test('workflow FAILS without a tag when create-pr-tag returns SKIPPED_LOOP_CHANGE', async () => {
-  const h = makeHarness(
-    flowRules({
-      prUrl: 'https://github.com/o/r/pull/43',
-      prNumber: '43',
-      branch: 'feat/x',
-      tagStatus: 'SKIPPED_LOOP_CHANGE',
-    }),
-  )
+const LOOP_SKIP = {
+  prUrl: 'https://github.com/o/r/pull/43',
+  prNumber: '43',
+  branch: 'feat/x',
+  tagStatus: 'SKIPPED_LOOP_CHANGE',
+}
+
+await test('SKIPPED_LOOP_CHANGE completes the run and records that no async review ran', async () => {
+  const h = makeHarness(flowRules({ ...LOOP_SKIP, loopFiles: ['.github/workflows/claude-review-fix.yml'] }))
   const wf = buildWorkflow()
-  let msg = ''
-  await assert.rejects(
-    wf(h.agent, h.parallel, null, h.log, h.phase, { ...baseArgs, skipStress: true }, null, null),
-    (e) => { msg = e.message; return true },
-  )
-  assert.ok(/NOT tagged/.test(msg) && /dual-adversarial/.test(msg), 'the failure names the skip and the in-session gate')
-  assert.ok(msg.includes('pull/43') && msg.includes('#43'), 'the failure keeps the PR url and number')
-  assert.ok(/pipeline\.lock\.d/.test(msg), 'the failure says how to release the lock')
-  assert.ok(!h.calls.some((c) => c.label === 'summary'), 'no summary claims a completed run')
+  const out = await wf(h.agent, h.parallel, null, h.log, h.phase, { ...baseArgs, skipStress: true }, null, null)
+  assert.strictEqual(out.asyncReview, 'SKIPPED_LOOP_CHANGE', 'the return value says no async review ran')
+  assert.strictEqual(out.prNumber, '43', 'the PR number is returned for the in-session gate')
+  const summary = h.calls.find((c) => c.label === 'summary')
+  assert.ok(summary, 'the summary stage runs (it writes the summary and releases the lock)')
+  assert.ok(/NO async @claude review/.test(summary.prompt) && /dual-adversarial/.test(summary.prompt),
+    'the summary file names the skip and the in-session gate')
+  assert.ok(summary.prompt.includes('"asyncReview":"SKIPPED_LOOP_CHANGE"'),
+    'pipeline-runs.ndjson records asyncReview')
+})
+
+for (const [why, loopFiles] of [
+  ['names no loop file', undefined],
+  ['names only a template copy', ['templates/client-project/.github/workflows/claude.yml']],
+]) {
+  await test(`SKIPPED_LOOP_CHANGE that ${why} FAILS the run (no silent untagged PR)`, async () => {
+    const h = makeHarness(flowRules({ ...LOOP_SKIP, ...(loopFiles ? { loopFiles } : {}) }))
+    const wf = buildWorkflow()
+    let msg = ''
+    await assert.rejects(
+      wf(h.agent, h.parallel, null, h.log, h.phase, { ...baseArgs, skipStress: true }, null, null),
+      (e) => { msg = e.message; return true },
+    )
+    assert.ok(/NOT tagged/.test(msg) && msg.includes('pull/43') && msg.includes('#43'), 'the failure keeps the PR url and number')
+    assert.ok(/iago-prfix/.test(msg) && /dual-adversarial/.test(msg), 'the failure names both ways forward')
+    assert.ok(!h.calls.some((c) => c.label === 'summary'), 'no summary claims a completed run')
+  })
+}
+
+await test('a TAGGED run returns asyncReview=TAGGED', async () => {
+  const h = makeHarness(flowRules({ prUrl: 'https://github.com/o/r/pull/44', prNumber: '44', branch: 'feat/x', tagStatus: 'TAGGED' }))
+  const out = await buildWorkflow()(h.agent, h.parallel, null, h.log, h.phase, { ...baseArgs, skipStress: true }, null, null)
+  assert.strictEqual(out.asyncReview, 'TAGGED')
 })
 
 // ── Control: a healthy TAGGED run completes ──────────────────────────────

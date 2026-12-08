@@ -11,8 +11,15 @@ How the loop behaves (since the 2026-12 port of sentria#626):
   reviewer reads: `include_comments_by_actor` lists only the PR's commenters and
   reviewers with write access, plus `claude[bot]`. A drive-by comment never reaches
   the reviewer's prompt. Only PRs trigger it: `@claude` on an issue, or assigning
-  Claude, starts nothing. The summary agent (clean review) reads the whole PR
-  conversation; all it can do is post its summary comment.
+  Claude, starts nothing. The summary agent (clean review) gets the bound review,
+  the loop's round commits and the diff, never the PR's comments; all it can do is
+  post its summary comment.
+- No agent that holds the Claude App token (reviewer, summary) loads anything from
+  the checkout: `--setting-sources user` keeps out `.claude/settings.json` (whose
+  hooks run `node .iago/hooks/*.mjs`, scripts the PR controls), project tool
+  permissions and CLAUDE.md files. The reviewer reads CLAUDE.md, AGENTS.md and
+  `.claude/rules/` as files instead (the action has put the base branch's copies
+  there).
 - The reviewer (`claude.yml`) is read-only by tool rules: Opus, up to 150 turns,
   strict tool list (`--permission-mode default`). It reads every changed file and
   the CI results for the reviewed commit (iago-os: the Validate run) and reports
@@ -20,26 +27,33 @@ How the loop behaves (since the 2026-12 port of sentria#626):
   tests or scripts, because its job holds the write-capable Claude App token and,
   after a fix round, the PR's code includes code the fix agent wrote. It has no
   tools to edit files, commit, open issues, edit the PR or read unfiltered comments
-  (`gh pr view`). **A client repo needs its own CI test workflow** for reviews to
+  (`gh pr view`), and no `git log/diff/show` (their `--output=<file>` writes files). **A client repo needs its own CI test workflow** for reviews to
   cite test results; without one the reviewer says so and reviews the code alone.
 - The fix job installs with `npm ci --ignore-scripts`: no package's install script
   runs next to the Claude token. A dependency that needs one (iago-os `runtime/`'s
   `node-pty`) fails to load there; the fix agent says so instead of "fixing" it.
 - Only same-repository PRs are reviewed or fixed. A fork PR is skipped before
-  anything is checked out: the job would run the fork's code next to secrets.
+  anything is checked out: the job would run the fork's code next to secrets. A PR
+  whose author is a bot or lacks write access is reviewed but gets no fix rounds
+  (stop comment): for such a PR the action swaps `.npmrc`, `bunfig.toml` and
+  `package.json`'s command fields for the base branch's copies, and a round would
+  commit that swap.
+- The fix agent runs with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`: the commands it runs,
+  the PR's tests among them, get no Anthropic or GitHub token in their environment.
 - The fix agent (`claude-review-fix.yml`) commits and is denied push tools. It runs
   with the fix job's own `GITHUB_TOKEN` (`contents: read`), not the Claude App
   token, so even a push through code it runs fails. The workflow resets `CLAUDE.md`,
   `.claude/`, `AGENTS.md`, `.mcp.json`, `.husky/` (and the other config paths the
-  action restores from the base branch) and `.github/workflows/` to the PR's own
-  state, drops untracked files, and squashes the round into one commit without the
-  PR's commit hooks. Findings in protected paths come back as a PR comment for a
+  action restores from the base branch), `.npmrc`, `bunfig.toml` and
+  `.github/workflows/`, in any letter case, to the PR's own state, drops untracked
+  files, and squashes the round into one commit without the PR's commit hooks. Findings in protected paths come back as a PR comment for a
   person.
 - `GH_PAT` never sits in a job that runs the PR's code: the signal comment, the
   push and the re-tag run in jobs of their own. The fix job hands its commit on as
   a git bundle; the publish job re-checks that the PR is open and still at the
   reviewed commit, accepts only one non-merge commit whose parent is the reviewed
-  commit and whose tree leaves every protected path alone, and pushes with a lease
+  commit and whose tree leaves every protected path and `package.json`'s command
+  fields alone, and pushes with a lease
   on the reviewed commit, so a branch that moved, was rewound or was deleted
   rejects the push.
 - The signal names the commit that was reviewed (`sha=…`) and the review comment
@@ -232,8 +246,8 @@ When reviewing PRs (triggered by @claude), follow these rules:
   the fix loop applies them.
 - Read every changed file in full (`gh pr diff --name-only`, then Read each).
   `CLAUDE.md`, `.claude/`, `AGENTS.md`, `.mcp.json`, `.husky/` hold the base
-  branch's copies during the review: read the PR's version with
-  `git show HEAD:<path>`.
+  branch's copies during the review: read the PR's version under
+  `.claude-pr/<path>`.
 - Run no code from the PR. Read the CI results for this commit with the CI
   status tools; a failing check is a finding; name the checks you read. Without
   CI, say so once.
@@ -338,7 +352,8 @@ needs `Contents: Read and write`. When the push cannot happen (the PR was closed
 moved during the round, the branch was rewound or deleted, or a commit in the
 bundle touches a protected path) the loop posts a stop comment with the reason and
 does not re-tag @claude. A PAT without the `workflow` permission cannot push any
-commit that touches `.github/workflows/`; the loop never produces one.
+commit that touches `.github/workflows/`; the loop never produces one. A run you
+cancel hands nothing on, pushes nothing and posts no stop comment.
 
 ### A finding in CLAUDE.md, .claude/ or .github/workflows/ is never fixed
 

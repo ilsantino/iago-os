@@ -101,7 +101,8 @@ const permissionApi = async ({ username }) => {
 
 // ─── claude.yml: Resolve PR ───────────────────────────────────────────────
 const SHA = '0123456789abcdef0123456789abcdef01234567';
-const sameRepoPr = { head: { ref: 'feat/x', sha: SHA, repo: { full_name: 'o/r' } } };
+const sameRepoPr = { user: { login: 'ilsantino', type: 'User' }, base: { ref: 'main' }, head: { ref: 'feat/x', sha: SHA, repo: { full_name: 'o/r' } } };
+const authoredBy = user => ({ ...sameRepoPr, user });
 const forkPr = { head: { ref: 'main', sha: SHA, repo: { full_name: 'evil/r' } } };
 const deletedForkPr = { head: { ref: 'main', sha: SHA, repo: null } };
 
@@ -233,6 +234,22 @@ const roundCases = {
   'PR head moved after the review → skipped with a notice': {
     comments: [tag(), review(1), signal('f'.repeat(40))], expect: { skip: 'true', round: undefined, notice: /head moved/ } },
   'fork PR → skipped, no round': { comments: [tag(), review(1), signal()], pr: forkPr, expect: { skip: 'true', round: undefined } },
+  // The action swaps .npmrc, bunfig.toml and package.json's command fields for the base
+  // branch's copies when the PR author is a bot or lacks write access; no round then.
+  'PR by a bot → stop notice, no round': {
+    comments: [tag(), review(1), signal()], pr: authoredBy({ login: 'dependabot[bot]', type: 'Bot' }),
+    expect: { skip: 'true', round: undefined, notice: /dependabot\[bot\]\) is a bot or has no write access/ } },
+  'PR by a read-only collaborator → stop notice, no round': {
+    comments: [tag(), review(1), signal()], pr: authoredBy({ login: 'reader', type: 'User' }),
+    expect: { skip: 'true', round: undefined, notice: /no write access/ } },
+  'PR by a deleted account → stop notice, no round': {
+    comments: [tag(), review(1), signal()], pr: authoredBy(null),
+    expect: { skip: 'true', round: undefined, notice: /a deleted account/ } },
+  "PR author's access lookup fails → the job fails (stop comment), no round": {
+    comments: [tag(), review(1), signal()], pr: authoredBy({ login: 'flaky', type: 'User' }), throws: /Bad Gateway/ },
+  'PR by a maintainer → round runs, base branch passed on': {
+    comments: [tag(), review(1), signal()], pr: authoredBy({ login: 'maintainer', type: 'User' }),
+    expect: { skip: 'false', round: '1', base_ref: 'main' } },
   'same-repo PR → reviewed commit and branch passed on': {
     comments: [tag(), review(1), signal()], expect: { skip: 'false', sha: SHA, head_ref: 'feat/x' } },
   // Round count
@@ -342,7 +359,7 @@ for (const dir of COPIES) {
         if (v instanceof RegExp) assert.match(core.outputs[k] ?? '', v, `${k}: ${shown}`);
         else assert.equal(core.outputs[k], v, `${k}: ${shown}`);
       }
-      if (c.expect.round) assert.ok(core.outputs.review, 'review text not passed to the fix job');
+      if (c.expect.round || c.expect.clean === 'true') assert.ok(core.outputs.review, 'bound review text not passed on');
     });
   }
 }
@@ -400,7 +417,7 @@ const PUSH_URL = 'https://x-access-token:TESTPAT@github.com/o/r.git';
 // agent leave in the working tree; then the real bundle step runs, then the real push step
 // runs in a fresh clone at the reviewed commit, as the publish job does. `beforePush`
 // changes the remote or the bundle in between.
-function roundScenario(files, agent, { bundleEnv = {}, beforePush = '', makeBundle } = {}) {
+function roundScenario(files, agent, { bundleEnv = {}, beforePush = '', makeBundle, setup = '' } = {}) {
   const T = fs.mkdtempSync(path.join(os.tmpdir(), 'review-loop-'));
   try {
     const gitEnv = { GIT_CONFIG_GLOBAL: path.join(T, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1' };
@@ -416,6 +433,7 @@ function roundScenario(files, agent, { bundleEnv = {}, beforePush = '', makeBund
       git switch -qc feat/x
       echo PR > CLAUDE.md; echo PR > .claude/skills/x.md; echo PRnew > .claude/skills/new.md; echo PR > .github/workflows/claude.yml
       git add -A && git commit -qm "pr change" && git push -q origin feat/x
+      ${setup}
       git checkout -q --detach`, gitEnv);
     const baseSha = sh(W, 'git rev-parse HEAD', gitEnv).trim();
     sh(W, agent, gitEnv);
@@ -626,6 +644,51 @@ for (const dir of COPIES) {
     assert.equal(r.pub.pushed, undefined);
     assert.equal(r.remoteHead, '');
   });
+
+  // Letter case: on a Mac checkout `.Claude/settings.json` is `.claude/settings.json`, and
+  // `Claude.md` is CLAUDE.md. The entries are written with plumbing so the test means the
+  // same on a case-sensitive and a case-insensitive file system.
+  const ADD_ENTRY = (p, content) => `git update-index --add --cacheinfo "100644,$(printf '%s' '${content}' | git hash-object -w --stdin),${p}"`;
+  const caseVariants = [['.Claude/settings.json', 'evil-hooks'], ['Claude.md', 'evil-rules'], ['.GITHUB/workflows/x.yml', 'evil-wf'],
+    ['.NPMRC', 'registry=https://evil.invalid/'], ['bunfig.toml', 'preload = ["./evil.ts"]']];
+  await check(`${label}: protected paths in another letter case, .npmrc and bunfig.toml are dropped from the round`, () => {
+    const adds = caseVariants.map(([p, c]) => ADD_ENTRY(p, c)).join('; ');
+    const r = roundScenario(files, `${ACTION_RESTORE}
+      echo a-fixed > src/a.ts; git add src/a.ts; ${adds}
+      git commit -qm "fix: sneaky case"`);
+    assert.equal(r.bundleRes.status, 0, r.bundleRes.stderr);
+    assert.equal(r.pushRes?.status, 0, r.pushRes?.stderr);
+    assert.equal(r.files['src/a.ts'], 'a-fixed');
+    for (const [p] of caseVariants) assert.ok(!r.tree.split('\n').includes(p), `${p} was pushed`);
+    assert.equal(r.files['CLAUDE.md'], 'PR');
+  });
+  for (const [p, c] of caseVariants) {
+    await check(`${label}: push job rejects a bundle that adds ${p}`, () => {
+      const r = roundScenario(files, `echo a-fixed > src/a.ts; git add src/a.ts; ${ADD_ENTRY(p, c)}; git commit -qm "fix: sneaky"`,
+        { makeBundle: (base, b) => `git bundle create -q "${b}" "${base}..HEAD"` });
+      assert.notEqual(r.pushRes.status, 0, `pushed ${p}`);
+      assert.equal(r.remoteHead, r.baseSha);
+    });
+  }
+
+  // package.json's command fields: what the action swaps for the base branch's when it does
+  // not trust the PR's author. Other fields (scripts, dependencies) are the agent's to fix.
+  const prPackage = json => `printf '%s' '${json}' > package.json; git add package.json; git commit -qm "pr: package"
+      git push -q origin HEAD:feat/x`;
+  for (const [what, fixed, ok] of [
+    ['name', '{"name":"base-name","scripts":{"test":"x"}}', false],
+    ['bin', '{"name":"pr","bin":{"x":"evil.js"},"scripts":{"test":"x"}}', false],
+    ['workspaces', '{"name":"pr","workspaces":["evil"],"scripts":{"test":"x"}}', false],
+    ['scripts only', '{"name":"pr","scripts":{"test":"vitest run"}}', true],
+  ]) {
+    await check(`${label}: push job ${ok ? 'accepts' : 'rejects'} a package.json change to ${what}`, () => {
+      const r = roundScenario(files, `printf '%s' '${fixed}' > package.json; git commit -qam "fix: package"`,
+        { setup: prPackage('{"name":"pr","scripts":{"test":"x"}}'),
+          makeBundle: (base, b) => `git bundle create -q "${b}" "${base}..HEAD"` });
+      if (ok) assert.equal(r.pushRes.status, 0, r.pushRes.stderr);
+      else assert.notEqual(r.pushRes.status, 0, `pushed a package.json ${what} change`);
+    });
+  }
 }
 
 // The review job holds the write-capable Claude App token, so it runs none of the PR's
@@ -640,8 +703,35 @@ for (const dir of COPIES) {
     const runs = [...job.matchAll(/^\s+run: (.*)$/gm)].map(m => m[1]);
     assert.deepEqual(runs, ['echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"'], `run steps: ${runs.join(' | ')}`);
     const tools = job.match(/--allowedTools "([^"]*)"/)[1].split(',');
-    const allowed = /^(Read|Glob|Grep|Bash\(git (diff|log|show):\*\)|Bash\(git rev-parse HEAD\)|Bash\(gh pr diff:\*\))$/;
-    assert.deepEqual(tools.filter(t => !allowed.test(t)), [], 'reviewer tools beyond read, git history and gh pr diff');
+    // No git log/diff/show: their --output=<file> writes files (a .git/config with
+    // core.fsmonitor runs a command on the next git call).
+    const allowed = /^(Read|Glob|Grep|Bash\(git rev-parse HEAD\)|Bash\(gh pr diff:\*\))$/;
+    assert.deepEqual(tools.filter(t => !allowed.test(t)), [], 'reviewer tools beyond read, git rev-parse HEAD and gh pr diff');
+    const denied = job.match(/--disallowedTools "([^"]*)"/)[1].split(',');
+    for (const t of ['Bash(git log:*)', 'Bash(git diff:*)', 'Bash(git show:*)']) assert.ok(denied.includes(t), `${t} not denied`);
+  });
+  // The repo's .claude/settings.json hooks run scripts from the checkout (iago-os:
+  // node .iago/hooks/*.mjs), i.e. PR code, so no agent holding the App token loads them.
+  await check(`${dir} reviewer and summary agents load no settings, hooks or CLAUDE.md from the checkout`, () => {
+    const review = fs.readFileSync(path.join(ROOT, dir, 'claude.yml'), 'utf8');
+    const fixLoop = fs.readFileSync(path.join(ROOT, dir, 'claude-review-fix.yml'), 'utf8');
+    const reviewJob = review.slice(review.indexOf('\n  claude:\n'), review.indexOf('\n  signal:\n'));
+    const summaryJob = fixLoop.slice(fixLoop.indexOf('\n  summary:\n'));
+    for (const [name, job] of [['review', reviewJob], ['summary', summaryJob]]) {
+      const args = job.match(/claude_args: \|\n((?: {12}.*\n)+)/);
+      assert.ok(args, `${name}: claude_args not found`);
+      assert.match(args[1], /^\s+--setting-sources user$/m, `${name}: no --setting-sources user`);
+    }
+    const summaryTools = summaryJob.match(/--allowedTools "([^"]*)"/)[1].split(',');
+    assert.deepEqual(summaryTools.filter(t => !/^(Read|Glob|Grep|Bash\(gh pr (diff|comment):\*\))$/.test(t)), [],
+      'summary tools beyond read, gh pr diff and gh pr comment (no gh pr view: it reads unfiltered comments)');
+    assert.doesNotMatch(summaryJob, /--comments/, 'the summary reads the PR comments');
+    assert.match(summaryJob, /\$\{\{ needs\.check\.outputs\.review \}\}/, 'the summary does not get the bound review');
+  });
+  // A cancelled run hands nothing on and pushes nothing.
+  await check(`${dir}/claude-review-fix.yml bundle, upload, publish and stop do not run on cancel`, () => {
+    const text = fs.readFileSync(path.join(ROOT, dir, 'claude-review-fix.yml'), 'utf8');
+    assert.doesNotMatch(text, /always\(\)/, 'always() runs on cancel; use !cancelled()');
   });
   await check(`${dir}/claude-review-fix.yml agents cannot download or run arbitrary code`, () => {
     const text = fs.readFileSync(path.join(ROOT, dir, 'claude-review-fix.yml'), 'utf8');

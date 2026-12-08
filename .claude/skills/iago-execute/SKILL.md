@@ -123,8 +123,12 @@ Workflow({
 
 The Workflow runs in the background as tracked subagents and notifies you on
 completion; its return value carries `{ branch, prUrl, prNumber, reviewVerdict,
-codexSource, fixRounds, minorRemaining, verificationSameFamily, verificationDegraded,
-crossModelDegraded, filtered }`.
+codexSource, fixRounds, minorRemaining, asyncReview, verificationSameFamily,
+verificationDegraded, crossModelDegraded, filtered }`.
+**`asyncReview === "SKIPPED_LOOP_CHANGE"`**: the PR changes `claude.yml` or
+`claude-review-fix.yml`, so @claude was not tagged and no async loop will ever report
+clean. Do not wait for one: run pass #2 (4b) on that PR right away, and tell Santiago
+its only review is the in-session gate.
 **At the merge decision, surface ALL THREE honesty signals to Santiago — never declare a
 PR safe to merge without them:**
 - `verificationDegraded === true` — the skeptic verification did not fully run (a real
@@ -164,8 +168,9 @@ error. Do not continue to the next plan. The user must investigate.
 
 ### 4b. Post-async dual-adversarial (pass #2)
 
-Once the async GitHub loop posts its clean summary on a PR, run the final
-cross-model gate before the human merges:
+Once the async GitHub loop posts its clean summary on a PR (or at once when the run
+returned `asyncReview: "SKIPPED_LOOP_CHANGE"`), run the final cross-model gate before
+the human merges:
 
 ```
 Workflow({

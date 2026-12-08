@@ -71,9 +71,10 @@ Implement only what the plan specifies. New ideas go to deferred.
 
 ## CI Review Rules
 
-When reviewing PRs (triggered by @claude), follow these rules. The review action reads
-this file from the PR's base branch on every run, so a change here applies to every review
-after it reaches that branch, including reviews of PRs already open.
+When reviewing PRs (triggered by @claude), follow these rules. The reviewer reads this
+file from the PR's base branch on every run (it loads no settings, hooks or CLAUDE.md from
+the checkout by itself), so a change here applies to every review after it reaches that
+branch, including reviews of PRs already open.
 
 ### Procedure
 - The review job is read-only (`.github/workflows/claude.yml`): no file edits, commits,
@@ -82,15 +83,16 @@ after it reaches that branch, including reviews of PRs already open.
   with write access (and earlier Claude reviews) reach the review.
 - Read every changed file in full (`gh pr diff --name-only`, then Read each), not only the
   diff hunks. `CLAUDE.md`, `.claude/`, `AGENTS.md`, `.mcp.json` and `.husky/` hold the base
-  branch's copies during the review: read the PR's version with `git show HEAD:<path>`.
+  branch's copies during the review: read the PR's version under `.claude-pr/<path>`.
 - Run no code from the PR: no installs, tests or scripts (the review job holds a
   write-capable token). Read the results of the repository's CI checks for this commit
   (`git rev-parse HEAD`) with the CI status tools. A failing check is a finding; name the
   checks you read. If CI has not finished, check again; if it is still running when you
   are done, name the checks you could not verify, without a severity label. A repository
   without CI gets a review without check results: say so once.
-- The fix loop cannot change `CLAUDE.md`, `.claude/`, `AGENTS.md`, `.mcp.json`, `.husky/` or
-  `.github/workflows/`: findings there come back as a PR comment for a person to handle.
+- The fix loop cannot change `CLAUDE.md`, `.claude/`, `AGENTS.md`, `.mcp.json`, `.husky/`,
+  `.npmrc`, `bunfig.toml` or `.github/workflows/`, and runs no fix rounds on a PR whose
+  author is a bot or lacks write access: findings there come back for a person to handle.
 
 ### Output
 - Report ONLY actionable findings (things that need to change)

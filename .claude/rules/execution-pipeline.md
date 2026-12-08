@@ -21,7 +21,7 @@ Workflow({ scriptPath: "<IAGO_ROOT>/.claude/workflows/execute-pipeline.js",
 2b. COMMIT — feature branch (PR mode) or current branch (noPr). Commit happens BEFORE review: the Codex leg reviews committed `base..HEAD` only — uncommitted changes are invisible to it.
 3+4. DUAL ADVERSARIAL (parallel) — Opus 3-pass reviewer (check modules from `scripts/review-checks/`, severity floors enforced) ∥ Codex GPT-5.5 cross-model (falls back to a second Claude pass if Codex unavailable).
 5. FIX — ≤2 rounds, Critical→Important→Minor, commits fixes, re-runs build gate + review. Critical/Important persisting after 2 rounds → workflow throws.
-6. PR via gh (plan embedded) → 6b. TAG @claude (unless noTag; a PR that changes `claude.yml`/`claude-review-fix.yml` is not tagged, since a tag would run main's old loop, and the run fails naming the in-session gate) → 7. SUMMARY — `.iago/summaries/{plan}.md` + append `.iago/state/pipeline-runs.ndjson`.
+6. PR via gh (plan embedded) → 6b. TAG @claude (unless noTag; a PR that changes `claude.yml`/`claude-review-fix.yml` is not tagged, since a tag would run main's old loop; the run returns `asyncReview: "SKIPPED_LOOP_CHANGE"` and the orchestrator runs pass #2 at once) → 7. SUMMARY — `.iago/summaries/{plan}.md` + append `.iago/state/pipeline-runs.ndjson`.
 
 Reviews never dismiss findings as "acceptable"/"carry-over" — report with severity; the fix loop prioritizes.
 

@@ -195,8 +195,12 @@ const PR_SCHEMA = {
 // the default branch's copy of those workflows, not the PR's, so it cannot test the
 // change and an older loop may push over the PR's own workflow files; such a PR is
 // gated in-session with /dual-adversarial instead (same rule as /iago-prfix step 2).
-// It FAILS the run like TAG_FAILED: the skip is the agent's own report, and a run that
-// ends without the async review must not read as a completed one.
+// The run still completes (summary written, lock released, a stacked plan after it
+// runs), but says so everywhere the merge decision looks: the return value's
+// asyncReview, the summary file and pipeline-runs.ndjson. The agent must name the loop
+// file it matched (loopFiles); the script checks that name itself, so a loose match
+// (templates/…/claude.yml) or a bare claim fails the run like TAG_FAILED.
+const LOOP_FILES = ['.github/workflows/claude.yml', '.github/workflows/claude-review-fix.yml']
 const PR_TAG_SCHEMA = {
   type: 'object',
   required: ['prUrl', 'prNumber', 'tagStatus'],
@@ -208,6 +212,8 @@ const PR_TAG_SCHEMA = {
       type: 'string',
       enum: ['TAGGED', 'ALREADY_TAGGED', 'SKIPPED_NO_PR_NUMBER', 'SKIPPED_LOOP_CHANGE', 'TAG_FAILED'],
     },
+    // SKIPPED_LOOP_CHANGE only: the listed paths that matched, exactly as listed.
+    loopFiles: { type: 'array', items: { type: 'string' } },
   },
 }
 
@@ -564,7 +570,7 @@ STEP A — CREATE OR REUSE THE PR:
 
 STEP B — TAG @claude (only if STEP A yielded a PR number):
 5. If prNumber is EMPTY/missing, set tagStatus="SKIPPED_NO_PR_NUMBER", do NOT post any comment, and return now (the workflow will abort on the missing number).
-5b. LOOP-CHANGE GUARD: list the PR's changed files with gh api --paginate "repos/{owner}/{repo}/pulls/<prNumber>/files" --jq '.[].filename' (gh fills in {owner}/{repo}; this endpoint lists up to 3000 files, gh pr diff fails past 300). If that command errors, set tagStatus="TAG_FAILED" and return. If any listed path is exactly .github/workflows/claude.yml or .github/workflows/claude-review-fix.yml, do NOT post any comment: set tagStatus="SKIPPED_LOOP_CHANGE" and return (a tag would run the default branch's older review loop on a PR that changes it).
+5b. LOOP-CHANGE GUARD: list the PR's changed files with gh api --paginate "repos/{owner}/{repo}/pulls/<prNumber>/files" --jq '.[] | .filename, (.previous_filename // empty)' (gh fills in {owner}/{repo}; this endpoint lists up to 3000 files, gh pr diff fails past 300; a renamed file is listed under its old name too). If that command errors, set tagStatus="TAG_FAILED" and return. If any listed path is exactly .github/workflows/claude.yml or .github/workflows/claude-review-fix.yml, do NOT post any comment: set tagStatus="SKIPPED_LOOP_CHANGE", put each matching path, exactly as listed, in loopFiles, and return (a tag would run the default branch's older review loop on a PR that changes it). Paths that only end in those names (e.g. templates/client-project/.github/workflows/claude.yml) do not match.
 6. IDEMPOTENCY FIRST: list existing comments — gh pr view <prNumber> --json comments — and if a comment already tags @claude for review, do NOT post again; set tagStatus="ALREADY_TAGGED". (A duplicate @claude tag races parallel review-fix loops.)
 7. Otherwise post exactly one comment via gh pr comment <prNumber>. The comment text must be:
    - First line: @claude Review this PR thoroughly.
@@ -579,19 +585,21 @@ FAILURE HONESTY (do NOT hallucinate success): if listing the comments OR posting
 Return prUrl, prNumber, branch, and tagStatus.`
 }
 
-function summaryPrompt(preImplSha, prUrl, reviewVerdict, codexSource, rounds, vSameFamily, vDegraded) {
+function summaryPrompt(preImplSha, prUrl, reviewVerdict, codexSource, rounds, vSameFamily, vDegraded, asyncReview) {
   // T06 — verification honesty must reach the DURABLE summary artifact, not just the
   // live return object (which dies with the session): a Tier 2/3 run whose skeptic
   // verification was same-family or degraded leaves an audit trail in the .md + NDJSON.
   const honesty =
     `${vSameFamily ? '. NOTE: team-mode skeptic verification is same-family (Opus) — cross-model diversity came from the Codex leg only' : ''}` +
-    `${vDegraded ? '. WARNING: one or more skeptic verification agents failed to run — blocking findings were kept fail-safe but NOT fully adversarially verified' : ''}`
+    `${vDegraded ? '. WARNING: one or more skeptic verification agents failed to run — blocking findings were kept fail-safe but NOT fully adversarially verified' : ''}` +
+    `, async review ${asyncReview}` +
+    `${asyncReview === 'SKIPPED_LOOP_CHANGE' ? '. WARNING: NO async @claude review ran — this PR changes the review loop (claude.yml / claude-review-fix.yml), so it must be gated in-session with /dual-adversarial before merge' : ''}`
   return `${PREAMBLE}
 
 Write the pipeline summary. In ${projectDir}:
 1. mkdir -p .iago/summaries
 2. Write .iago/summaries/${planName}.md with frontmatter (plan, status: done, verified: today's UTC date via  date -u +%Y-%m-%d, pr) and sections: Pipeline Result (review verdict ${reviewVerdict}, codex source ${codexSource}, fix rounds ${rounds}, PR ${prUrl || '(none)'}${honesty}) and Diff Stats (git diff --stat ${preImplSha}..HEAD).
-3. Append one NDJSON line to .iago/state/pipeline-runs.ndjson (mkdir -p .iago/state first): {"plan":"${planName}","pr":"${prUrl || ''}","verdict":"${reviewVerdict}","codex":"${codexSource}","rounds":${rounds},"vSameFamily":${vSameFamily === true},"vDegraded":${vDegraded === true},"ts":"<date -u +%Y-%m-%dT%H:%M:%SZ>"}
+3. Append one NDJSON line to .iago/state/pipeline-runs.ndjson (mkdir -p .iago/state first): {"plan":"${planName}","pr":"${prUrl || ''}","verdict":"${reviewVerdict}","codex":"${codexSource}","rounds":${rounds},"vSameFamily":${vSameFamily === true},"vDegraded":${vDegraded === true},"asyncReview":"${asyncReview}","ts":"<date -u +%Y-%m-%dT%H:%M:%SZ>"}
 4. COMMIT the summary so the working tree is left CLEAN for the next sequential plan's prep guard: git add .iago/summaries/${planName}.md && git commit -m "docs(summary): ${planName} pipeline result". (.iago/state/* is gitignored — do NOT stage it. This commit is local bookkeeping; it is fine that it lands after the PR push and is not part of the PR.)
 5. Release the pipeline lock: run  rm -rf ${LOCK_DIR}  in ${projectDir}.
 Return status=DONE only when ALL of the above steps succeed.`
@@ -1148,6 +1156,9 @@ if (minorRemaining) log(`Proceeding with ${minorRemaining} Minor finding(s) docu
 phase('PR')
 let prUrl = ''
 let prNumber = ''
+// What started the async @claude review for this run: TAGGED / ALREADY_TAGGED, NONE
+// (noPr or noTag: nobody asked for it) or SKIPPED_LOOP_CHANGE (needs the in-session gate).
+let asyncReview = 'NONE'
 if (noPr) {
   log(`stacked commit on ${branch} (no PR)`)
 } else if (noTag) {
@@ -1203,23 +1214,32 @@ if (noPr) {
   // PR is real and re-taggable with /iago-prfix — no work is lost, the run just
   // does not falsely claim the review loop is running.
   //   - SKIPPED_LOOP_CHANGE → the PR changes the review loop itself, so it was not
-  //                           tagged on purpose. Still no async review: the run fails,
-  //                           and the message names the in-session gate instead.
+  //                           tagged on purpose. The run completes with
+  //                           asyncReview='SKIPPED_LOOP_CHANGE' (see PR_TAG_SCHEMA), unless
+  //                           the agent named no exact loop file: then it throws.
   if (pr.tagStatus === 'SKIPPED_LOOP_CHANGE') {
-    throw new Error(
-      `PR ${prUrl} (#${prNumber}) changes the review loop (claude.yml / claude-review-fix.yml): @claude was NOT tagged, because a tag would run the default branch's older loop. No async review has started. The PR exists; gate it in-session with /dual-adversarial before merge, and release the pipeline lock (rm -rf ${LOCK_DIR}).`,
+    const named = (Array.isArray(pr.loopFiles) ? pr.loopFiles : []).filter((f) => LOOP_FILES.includes(f))
+    if (named.length === 0) {
+      throw new Error(
+        `create-pr-tag reported SKIPPED_LOOP_CHANGE on PR ${prUrl} (#${prNumber}) but named no loop file (loopFiles=${JSON.stringify(pr.loopFiles ?? null)}), so @claude was NOT tagged and the async review loop has NOT started. If the PR changes .github/workflows/claude.yml or claude-review-fix.yml, gate it in-session with /dual-adversarial; otherwise tag it with /iago-prfix.`,
+      )
+    }
+    asyncReview = 'SKIPPED_LOOP_CHANGE'
+    log(
+      `NO ASYNC REVIEW on PR #${prNumber}: it changes ${named.join(', ')}, so @claude was not tagged (a tag would run the default branch's older loop). Gate it in-session with /dual-adversarial before merge.`,
     )
-  }
-  if (pr.tagStatus !== 'TAGGED' && pr.tagStatus !== 'ALREADY_TAGGED') {
+  } else if (pr.tagStatus !== 'TAGGED' && pr.tagStatus !== 'ALREADY_TAGGED') {
     throw new Error(
       `@claude tag did not confirm posted (tagStatus="${pr.tagStatus || 'null'}") on PR ${prUrl} (#${prNumber}) — the async review loop has NOT started. The PR exists; tag it manually with /iago-prfix to start the review.`,
     )
+  } else {
+    asyncReview = pr.tagStatus
+    log(
+      pr.tagStatus === 'ALREADY_TAGGED'
+        ? `@claude already tagged on PR #${prNumber} — async review loop already running`
+        : `tagged @claude on PR #${prNumber} — async GitHub review-fix loop will run`,
+    )
   }
-  log(
-    pr.tagStatus === 'ALREADY_TAGGED'
-      ? `@claude already tagged on PR #${prNumber} — async review loop already running`
-      : `tagged @claude on PR #${prNumber} — async GitHub review-fix loop will run`,
-  )
 }
 
 // Stage 6 — Summary + telemetry + lock release (one merged deterministic agent).
@@ -1228,7 +1248,7 @@ if (noPr) {
 // if summary throws, lock-release never ran anyway, so merging changes nothing —
 // and a failed `rm -rf` now surfaces as BLOCKED instead of silent best-effort.
 phase('Summary')
-const summary = await agent(summaryPrompt(preImplSha, prUrl, verdict, codexSource, rounds, verificationSameFamily, verificationDegraded), {
+const summary = await agent(summaryPrompt(preImplSha, prUrl, verdict, codexSource, rounds, verificationSameFamily, verificationDegraded, asyncReview), {
   label: 'summary',
   phase: 'Summary',
   schema: IMPL_SCHEMA,
@@ -1247,6 +1267,9 @@ return {
   codexSource,
   fixRounds: rounds,
   minorRemaining,
+  // SKIPPED_LOOP_CHANGE: no async review will ever report CLEAN for this PR. The caller
+  // runs pass #2 (/dual-adversarial) in-session right away instead of waiting for CI.
+  asyncReview,
   verificationSameFamily,
   verificationDegraded,
   // #89 re-gate — degradation + audit honesty at the merge decision: the orchestrator
