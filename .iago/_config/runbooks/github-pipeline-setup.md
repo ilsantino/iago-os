@@ -16,17 +16,29 @@ How the loop behaves (since the 2026-12 port of sentria#626):
 - The fix agent (`claude-review-fix.yml`) commits and is denied push tools; the workflow
   resets `CLAUDE.md`, `.claude/`, `AGENTS.md`, `.mcp.json`, `.husky/` (and the
   other config paths the action restores from the base branch) and
-  `.github/workflows/` to the PR's own state, then pushes with `GH_PAT`. Findings
-  in those paths come back as a PR comment for a person.
+  `.github/workflows/` to the PR's own state. Findings in those paths come back as
+  a PR comment for a person.
+- `GH_PAT` never sits in a job that runs the PR's code: the signal comment, the
+  push and the re-tag run in jobs of their own. The fix job hands its commits on as
+  a git bundle; the push job checks that they build on the reviewed commit and
+  leave every protected path alone, then fast-forwards the PR branch. The jobs
+  that run PR code still hold the Claude App token (OIDC) and, in the review job,
+  a read-only `GITHUB_TOKEN`.
+- The signal names the commit that was reviewed (`sha=…`). If the PR head moved
+  after the review, no fix round runs: the loop stops with a PR comment.
 - Never tag a PR that changes `claude.yml` or `claude-review-fix.yml`: the tag
   runs the default branch's copy, so it cannot test the change. Gate it in-session
   (`/dual-adversarial`); `/iago-prfix` skips such PRs.
 - The budget is 5 rounds per @claude tag: each `/iago-prfix` starts a fresh cycle.
-  A round that changes nothing ends the loop with a PR comment, since re-reviewing
-  the same code cannot give a different answer.
-- Comment triggers need an author with write access (OWNER / MEMBER /
-  COLLABORATOR): both the `@claude` tag and the `[claude-review-complete]` signal,
-  and only such a tag resets the round count.
+  A round that changes nothing, or whose push fails, ends the loop with a PR
+  comment, since re-reviewing the same code cannot give a different answer.
+- A review is clean only when its last `Verdict:` line says PASS and no Critical,
+  Important or Minor label is left in it; PASS_WITH_CONCERNS and FAIL start a round.
+- Comment triggers need an author with write access: admin, maintain or write in
+  the repository's collaborator permissions (OWNER / MEMBER / COLLABORATOR is only
+  a pre-filter, since it includes read-only collaborators). That holds for the
+  `@claude` tag, the `[claude-review-complete]` signal and the tag that resets the
+  round count.
 - Cost: every review is an Opus run with a dependency install and tests, and one
   @claude tag can trigger up to six of them (first review + five re-reviews), on
   the `CLAUDE_CODE_OAUTH_TOKEN` subscription.
@@ -204,7 +216,9 @@ When reviewing PRs (triggered by @claude), follow these rules:
 - If everything is clean, just say "No issues found" and stop
 - Categorize findings as **Critical**, **Important**, or **Minor**
 - NEVER dismiss a finding as "acceptable" or "carry-over"
-- End with a verdict: **PASS**, **PASS_WITH_CONCERNS**, or **FAIL**
+- End with one verdict line: `Verdict: PASS`, `Verdict: PASS_WITH_CONCERNS` or `Verdict: FAIL`.
+  The fix loop reads the last such line; PASS counts as clean only with no Critical,
+  Important or Minor label left in the review.
 
 ### Re-Review (when previous review comments exist)
 - Check if previously flagged findings have been resolved
@@ -288,11 +302,11 @@ Verify `GH_PAT` is set and has `Issues: Read and write` permission.
 
 ### Fix commits never reach the PR
 
-The fix agent only commits; the `Push fix commits` step pushes with `GH_PAT`
-in the push URL. It cannot use `origin`: the action strips the checkout's
-`GH_PAT` header, points `origin` at its own App token and revokes that token
-when its step ends. `GH_PAT` needs `Contents: Read and write`. When the push
-fails the run goes red and the loop does not re-tag @claude.
+The fix agent only commits; the `fix` job bundles the commits and the `publish`
+job's `Push fix commits` step pushes them with `GH_PAT` in the push URL, as a
+fast-forward of the PR branch. `GH_PAT` needs `Contents: Read and write`. When
+the push fails (someone pushed in the meantime, or the bundle touches a protected
+path) the run goes red, the loop posts a stop comment and does not re-tag @claude.
 
 ### A finding in CLAUDE.md, .claude/ or .github/workflows/ is never fixed
 
@@ -305,7 +319,7 @@ PR's own state, so the fix agent answers with a PR comment instead. Fix them loc
 `issue_comment` workflows **must exist on the default branch**, and they run the
 default branch's copy. If you added or changed them on a feature branch, nothing
 changes until that reaches the default branch. Comment triggers also need an
-author with write access (OWNER / MEMBER / COLLABORATOR).
+author with write access (admin, maintain or write).
 
 ### Loop runs more than expected
 

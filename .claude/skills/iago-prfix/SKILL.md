@@ -57,10 +57,15 @@ Filter to PRs that have `CHANGES_REQUESTED` or unresolved review comments.
 
 ### 2. Skip PRs that change the review loop itself
 
-For each PR, list its changed files; if `gh pr diff` fails, do not tag that PR:
+For each PR, list its changed files. A failed listing is not an empty one, so
+do not tag that PR either:
 
 ```bash
-gh pr diff {number} --name-only | grep -E '^\.github/workflows/claude(-review-fix)?\.yml$'
+if files=$(gh pr diff {number} --name-only); then
+  printf '%s\n' "$files" | grep -E '^\.github/workflows/claude(-review-fix)?\.yml$' && echo "LOOP CHANGE: do not tag"
+else
+  echo "LISTING FAILED: do not tag"
+fi
 ```
 
 Any match → do NOT tag that PR. A tag runs the default branch's copy of these

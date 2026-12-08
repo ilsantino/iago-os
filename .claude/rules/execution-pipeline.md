@@ -50,7 +50,7 @@ Phase plans run sequentially STACKED (one git-sync to main before plan 1). Revie
 
 ## Async review-fix loop (GitHub Actions)
 
-@claude tag → `claude.yml` reviews (read-only: findings only in its review comment) → posts `[claude-review-complete]` → `claude-review-fix.yml`: CLEAN → summary (loop ends) | >5 rounds per @claude tag → manual review (a new tag starts a fresh cycle) | findings → fix agent commits, workflow pushes + re-tags. Both workflows skip non-open PRs. `issue_comment` workflows run the DEFAULT branch's copy of the workflow file, so a repo gets a loop fix only once it is on its default branch. Pass #2 is NOT in CI — the orchestrator runs it in-session after CLEAN.
+@claude tag (write-access author) → `claude.yml` reviews (read-only: findings only in its review comment) → posts `[claude-review-complete] … sha=<reviewed commit>` → `claude-review-fix.yml`: CLEAN → summary (loop ends) | >5 rounds per @claude tag → manual review (a new tag starts a fresh cycle) | round changed nothing, push failed, or PR head moved after the review → stop notice (loop ends; `/iago-prfix` starts a new cycle) | findings → fix agent commits, a separate job checks and pushes them with GH_PAT + re-tags. Both workflows skip non-open and fork PRs. `issue_comment` workflows run the DEFAULT branch's copy of the workflow file, so a repo gets a loop fix only once it is on its default branch. Pass #2 is NOT in CI — the orchestrator runs it in-session after CLEAN.
 
 ## Post-async dual-adversarial (pass #2)
 

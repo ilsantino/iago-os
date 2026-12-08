@@ -94,7 +94,9 @@ after it reaches that branch, including reviews of PRs already open.
 - If everything is clean, just say "No issues found" and stop
 - Categorize findings as **Critical**, **Important**, or **Minor**, each with file and line
 - NEVER dismiss a finding as "acceptable" or "carry-over"
-- End with a verdict: **PASS**, **PASS_WITH_CONCERNS**, or **FAIL**
+- End with one verdict line: `Verdict: PASS`, `Verdict: PASS_WITH_CONCERNS` or `Verdict: FAIL`.
+  The fix loop reads the last such line; PASS counts as clean only with no Critical,
+  Important or Minor label left in the review.
 
 ### Re-Review (when previous review comments exist)
 - Check if previously flagged findings have been resolved
