@@ -240,7 +240,7 @@ jobs:
             --max-turns 50
             --permission-mode acceptEdits
             --allowedTools "Edit,Write,Read,Glob,Grep,Bash(git add:*),Bash(git commit:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(npm:*),Bash(npx:*),Bash(node:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(bash scripts/validate-hooks.sh),Bash(bash scripts/test-pipeline-wip-restore.sh),Bash(bash scripts/hooks/test-session-hooks.sh),Bash(python3 scripts/hooks/test-pattern-harvest.py),Bash(python3 scripts/hooks/test-lib-settings-hooks.py)"
-            --disallowedTools "Bash(git push:*),Bash(gh issue:*),Bash(gh pr edit:*),Bash(gh pr create:*),Bash(gh pr merge:*),Bash(gh api:*)"
+            --disallowedTools "Edit(.github/workflows/**),Bash(git push:*),Bash(gh issue:*),Bash(gh pr edit:*),Bash(gh pr create:*),Bash(gh pr merge:*),Bash(gh api:*)"
           prompt: |
             Review-fix agent. Round ${{ steps.pr.outputs.round }}/5.
 
@@ -261,10 +261,11 @@ jobs:
             - 2 failed attempts on one finding → explain in a PR comment (`gh pr comment`)
             - No @claude tags — later step handles re-tag
             - Must commit even if changes small
-            - Never edit, stage or commit CLAUDE.md, AGENTS.md, .claude/, .claude-pr/, .mcp.json or .husky/.
-              The action replaces them with the base branch's copies; they are not part of the PR's fix,
-              and the push step puts them back. If a finding asks for a change there, list it in one PR
-              comment as needing a local fix instead.
+            - Never edit, stage or commit CLAUDE.md, AGENTS.md, .claude/, .claude-pr/, .mcp.json, .husky/
+              or anything under .github/workflows/. The action replaces the config files with the base
+              branch's copies, this loop never changes workflow files, and the push step puts all of them
+              back. If a finding asks for a change there, list it in one PR comment as needing a local fix
+              instead.
             - Never open issues, edit the PR title or body, or create, merge or close PRs.
 
             Latest review:
@@ -277,6 +278,10 @@ jobs:
       # commit the base branch's copies over the PR's: on this repo, where most PRs touch
       # .claude/, that silently reverts the PR. Every protected path is put back to its
       # state at the round's start (base_sha), which also undoes any agent commit to one.
+      #
+      # .github/workflows is protected too: a review loop must never rewrite its own (or
+      # any) workflow file, and pushing a workflow change needs the workflow permission on
+      # GH_PAT, which would otherwise make the whole push fail.
       #
       # The push authenticates with GH_PAT explicitly, not through `origin`: the action
       # strips the checkout's GH_PAT header, points origin at its own App token, and
@@ -291,7 +296,7 @@ jobs:
           GH_PAT: ${{ secrets.GH_PAT }}
         run: |
           set -euo pipefail
-          PROTECTED=(CLAUDE.md CLAUDE.local.md AGENTS.md .claude .claude-pr .mcp.json .claude.json .gitmodules .ripgreprc .husky)
+          PROTECTED=(CLAUDE.md CLAUDE.local.md AGENTS.md .claude .claude-pr .mcp.json .claude.json .gitmodules .ripgreprc .husky .github/workflows)
           git rm -r -q --cached --ignore-unmatch -- "${PROTECTED[@]}"
           rm -rf -- "${PROTECTED[@]}"
           git ls-tree -r -z --name-only "$BASE_SHA" -- "${PROTECTED[@]}" | xargs -0 -r git checkout "$BASE_SHA" --

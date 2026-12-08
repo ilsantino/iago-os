@@ -13,9 +13,12 @@ How the loop behaves (since the 2026-12 port of sentria#626):
   not by the token.
 - The fix agent (`claude-review-fix.yml`) commits but never pushes; the workflow
   resets `CLAUDE.md`, `.claude/`, `AGENTS.md`, `.mcp.json`, `.husky/` (and the
-  other config paths the action restores from the base branch) to the PR's own
-  state, then pushes with `GH_PAT`. Findings in those paths come back as a PR
-  comment for a person.
+  other config paths the action restores from the base branch) and
+  `.github/workflows/` to the PR's own state, then pushes with `GH_PAT`. Findings
+  in those paths come back as a PR comment for a person.
+- Never tag a PR that changes `claude.yml` or `claude-review-fix.yml`: the tag
+  runs the default branch's copy, so it cannot test the change. Gate it in-session
+  (`/dual-adversarial`); `/iago-prfix` skips such PRs.
 - The budget is 5 rounds per @claude tag: each `/iago-prfix` starts a fresh cycle.
 - Comment triggers need an author with write access (OWNER / MEMBER /
   COLLABORATOR): the job runs `npm ci` on the PR head before the action's own
@@ -287,11 +290,11 @@ in the push URL. It cannot use `origin`: the action strips the checkout's
 when its step ends. `GH_PAT` needs `Contents: Read and write`. When the push
 fails the run goes red and the loop does not re-tag @claude.
 
-### A finding in CLAUDE.md or .claude/ is never fixed
+### A finding in CLAUDE.md, .claude/ or .github/workflows/ is never fixed
 
-By design. The action swaps those paths for the base branch's copies, and the
-push step resets them to the PR's own state, so the fix agent answers with a PR
-comment instead. Fix them locally and tag again (`/iago-prfix`).
+By design. The action swaps the config paths for the base branch's copies, the
+loop never edits workflow files, and the push step resets all of them to the
+PR's own state, so the fix agent answers with a PR comment instead. Fix them locally and tag again (`/iago-prfix`).
 
 ### Workflows don't fire at all
 

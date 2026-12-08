@@ -84,8 +84,8 @@ this file from the PR's base branch, so a change here applies to PRs opened afte
 - Run the tests that cover the changed files (`npx vitest run <paths>` or the project's
   `npm run test:<suite>`), plus the project's lint and type-check scripts. A failing suite
   is a finding; name the suites you ran in the review.
-- The fix loop cannot change `CLAUDE.md`, `.claude/`, `AGENTS.md`, `.mcp.json` or `.husky/`:
-  findings there come back as a PR comment for a person to handle.
+- The fix loop cannot change `CLAUDE.md`, `.claude/`, `AGENTS.md`, `.mcp.json`, `.husky/` or
+  `.github/workflows/`: findings there come back as a PR comment for a person to handle.
 
 ### Output
 - Report ONLY actionable findings (things that need to change)

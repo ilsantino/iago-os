@@ -55,7 +55,22 @@ gh pr list --state open --json number,url,headRefName,baseRefName,reviewDecision
 
 Filter to PRs that have `CHANGES_REQUESTED` or unresolved review comments.
 
-### 2. Tag @claude on each PR
+### 2. Skip PRs that change the review loop itself
+
+For each PR, list its changed files; if `gh pr diff` fails, do not tag that PR:
+
+```bash
+gh pr diff {number} --name-only | grep -E '^\.github/workflows/claude(-review-fix)?\.yml$'
+```
+
+Any match → do NOT tag that PR. A tag runs the default branch's copy of these
+workflows, not the PR's, so it cannot test the change: it only adds rounds and
+posts, and a default-branch loop older than the change may push edits to the
+PR's own workflow files. Tell the user, and gate the PR in-session with
+`/dual-adversarial` instead; the new loop proves itself on the first PR tagged
+after the merge. With `--all`, skip these PRs and list them in the report.
+
+### 3. Tag @claude on each PR
 
 For each PR, post a comment that triggers `claude.yml` to REVIEW:
 
@@ -71,15 +86,17 @@ The review-fix loop handles everything after:
 
 The reviewer is read-only: it never edits files, commits, opens issues or edits
 the PR. The fix loop never changes `CLAUDE.md`, `.claude/`, `AGENTS.md`,
-`.mcp.json` or `.husky/` (the action swaps in the base branch's copies); findings
-there come back as a PR comment — fix them locally, then `/iago-prfix` again.
+`.mcp.json`, `.husky/` (the action swaps in the base branch's copies) or
+`.github/workflows/`; findings there come back as a PR comment — fix them
+locally, then `/iago-prfix` again.
 
-### 3. Report
+### 4. Report
 
 Display:
 1. PR(s) tagged
 2. PR URLs
-3. "Review-fix loop running on GitHub Actions. Check PR for progress."
+3. PR(s) skipped in step 2, and why
+4. "Review-fix loop running on GitHub Actions. Check PR for progress."
 
 ## Boundaries
 
