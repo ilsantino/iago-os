@@ -1092,7 +1092,9 @@ fi
 stage_end tag_claude "$TAG_STAGE_EXIT"
 
 # Review-fix loop is handled by GitHub Action (claude-review-fix.yml).
-# After @claude responds, the Action detects findings and auto-fixes.
+# After @claude responds (read-only reviewer), the Action detects findings and
+# auto-fixes: 5 rounds per @claude tag. issue_comment workflows run the DEFAULT
+# branch's copy, so a repo gets a loop fix only once it is on its default branch.
 # No local polling needed.
 
 # ─── Step 6: Write summary ────────────────────────────────────────────

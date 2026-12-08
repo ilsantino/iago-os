@@ -47,16 +47,20 @@ PR @claude comment
    │
    ▼
 .github/workflows/claude.yml
-   ├─ runs Claude Code Action review
+   ├─ runs Claude Code Action review (read-only: findings only in its review comment)
    └─ posts [claude-review-complete] signal comment (via GH_PAT)
    │
    ▼
 .github/workflows/claude-review-fix.yml
-   ├─ counts [review-fix-loop] markers → round N/5
+   ├─ counts [review-fix-loop] markers since the latest human @claude tag → round N/5
    ├─ if isClean → posts review summary + exits
    ├─ if maxRounds → posts notice + exits
-   └─ else → runs fix agent + commits + tags @claude (loops)
+   └─ else → fix agent commits; workflow resets protected config paths,
+            pushes with GH_PAT, tags @claude (loops)
 ```
+
+`issue_comment` workflows run the DEFAULT branch's copy of the workflow
+file, so a repo gets a loop fix only once it is on its default branch.
 
 How to operate today:
 
@@ -66,15 +70,18 @@ How to operate today:
 | View one run | `gh run view <run-id>` |
 | Tail a live run | `gh run watch <run-id>` |
 | Tag @claude on an existing PR | `/iago-prfix` (or comment `@claude review` manually on the PR) |
-| Stop the loop early on a PR | Edit any `[review-fix-loop]` comment to remove the marker, or close + reopen the PR |
+| Stop the loop early on a PR | Close the PR (both workflows skip non-open PRs). Removing a `[review-fix-loop]` marker does the opposite: it frees a round |
 | Inspect skipped runs | `gh run list --workflow=claude-review-fix.yml --json conclusion,createdAt --jq '[.[] \| select(.conclusion==\"skipped\")] \| length'` (skipped = `if:` guard rejected the trigger; this is normal — most comments are not `[claude-review-complete]` signals) |
 
 Round counter — gate on the `[review-fix-loop]` marker, not on
 `[claude-review-complete]`. The marker is emitted by the fix-loop
 "Tag @claude for re-review" step in
-`.github/workflows/claude-review-fix.yml` (re-tag body literal at line
-225; step block at lines 210–226). Five emissions stops the loop (closes
-stress finding **E5**).
+`.github/workflows/claude-review-fix.yml`. Only markers posted after the
+latest human `@claude` tag count (a non-bot comment that mentions
+`@claude` and is not itself a `[review-fix-loop]` re-tag), so the budget
+is 5 rounds per @claude tag and each `/iago-prfix` starts a fresh cycle.
+With no human tag on the PR, all markers count. Five emissions stops the
+loop (closes stress finding **E5**).
 
 ## Fallback
 
@@ -240,7 +247,7 @@ include all of the following — non-negotiable.
    former MUST language.)
 2. **Outbound loop signal (re-tag) — REQUIRED, not forbidden:** the
    routine replaces `.github/workflows/claude-review-fix.yml` step `Tag
-   @claude for re-review` (line 210-226), so the routine MUST post an
+   @claude for re-review`, so the routine MUST post an
    `@claude` comment outbound to re-trigger `claude.yml` for the next
    review round. Loop continuation depends on this. Recursion safety
    comes from guard #1 (inbound filter scoped to `[claude-review-complete]`,
@@ -252,15 +259,17 @@ include all of the following — non-negotiable.
    the routine writes (e.g., diagnostic comments, intermediate progress
    notes) may contain `@claude` — only the round-closing re-tag.
 3. **PR state gate:** the routine MUST short-circuit if the target PR is
-   not `state == open`. Equivalent to `.github/workflows/claude.yml` line
-   26-27 + `.github/workflows/claude-review-fix.yml` line 28 (closes stress
+   not `state == open`. Equivalent to the job `if:` state checks in
+   `.github/workflows/claude.yml` and `.github/workflows/claude-review-fix.yml` (closes stress
    finding **E3** — stale `@claude` on closed/merged PRs).
-4. **Round limit:** the routine MUST count `[review-fix-loop]` markers on
-   the PR and exit at round 5. Same counter logic as
-   `.github/workflows/claude-review-fix.yml` line 128-134.
+4. **Round limit:** the routine MUST count `[review-fix-loop]` markers
+   posted after the latest human `@claude` tag and exit at round 5 (5
+   rounds per @claude tag). Same counter logic as step `Check for findings
+   and round limit` in `.github/workflows/claude-review-fix.yml`.
 5. **Clean-signal short-circuit:** if the latest claude[bot] comment
-   matches any clean signal in `.github/workflows/claude-review-fix.yml`
-   line 69-93, the routine MUST post `## Review Summary` and exit.
+   matches the clean detection in `.github/workflows/claude-review-fix.yml`
+   (`cleanSignals`, gated by the bilingual `SEVERIDAD` / `SECCION_HALLAZGOS`
+   checks), the routine MUST post `## Review Summary` and exit.
 6. **Both markers required:** the routine MUST emit *both*
    `[claude-review-complete]` (after review) and `[review-fix-loop]`
    (after fix push) for the legacy round counter to keep functioning
@@ -270,7 +279,7 @@ include all of the following — non-negotiable.
 ## Collision guards
 
 If `/routines` is ever bound, the routine MUST NOT also fire on `@claude`
-PR comments. `.github/workflows/claude.yml` line 21 (`contains(github.event.comment.body,
+PR comments. `.github/workflows/claude.yml`'s job `if:` (`contains(github.event.comment.body,
 '@claude')`) is the existing handler and has priority. Anthropic dashboard
 event-filter configuration MUST be scoped to `body contains
 '[claude-review-complete]'` — never `@claude`. **Because dashboard

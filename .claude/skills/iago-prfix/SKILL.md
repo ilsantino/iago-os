@@ -9,8 +9,10 @@ description: >-
 
 Fix every review comment on this branch's open PR, whatever its base (`main`,
 Sentria's `sentria-qc`, or a feature integration branch). Tags @claude for a
-REVIEW (not fix) — `claude.yml` reviews, then `claude-review-fix.yml` handles
-the automated fix → build → push → re-review loop (max 5 rounds).
+REVIEW (not fix) — `claude.yml` reviews (read-only: findings go only in its
+review comment), then `claude-review-fix.yml` handles the automated fix → build →
+push → re-review loop (5 rounds per @claude tag; each `/iago-prfix` starts a fresh
+cycle).
 
 ## Arguments
 
@@ -27,6 +29,8 @@ Optional:
 - If no PR numbers given and no `--all` flag: must be on a feature branch with
   an open PR (any base).
 - The repo must have `.github/workflows/claude-review-fix.yml` installed.
+  `issue_comment` workflows run the DEFAULT branch's copy of the workflow file,
+  so a repo gets a loop fix only once it is on its default branch.
 
 ## Steps
 
@@ -63,7 +67,12 @@ The review-fix loop handles everything after:
 1. `claude.yml` reviews → posts findings → signals `[claude-review-complete]`
 2. `claude-review-fix.yml` fixes all findings → pushes → re-tags @claude
 3. `claude.yml` re-reviews → if clean, posts summary → human merges
-4. If still findings → loop repeats (max 5 rounds)
+4. If still findings → loop repeats (5 rounds per @claude tag)
+
+The reviewer is read-only: it never edits files, commits, opens issues or edits
+the PR. The fix loop never changes `CLAUDE.md`, `.claude/`, `AGENTS.md`,
+`.mcp.json` or `.husky/` (the action swaps in the base branch's copies); findings
+there come back as a PR comment — fix them locally, then `/iago-prfix` again.
 
 ### 3. Report
 
@@ -77,4 +86,4 @@ Display:
 - ALL comments are fixed. Zero tolerance for skipping.
 - The orchestrator does NOT implement fixes directly — the Action does.
 - Never close or resolve review threads programmatically.
-- The loop has built-in safety limits: max 5 rounds.
+- The loop has built-in safety limits: 5 rounds per @claude tag.

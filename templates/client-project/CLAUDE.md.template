@@ -69,6 +69,38 @@ Every subagent MUST end with exactly one status:
 3 failed fix attempts on the same issue: STOP and escalate.
 Implement only what the plan specifies. New ideas go to deferred.
 
+## CI Review Rules
+
+When reviewing PRs (triggered by @claude), follow these rules. The review action reads
+this file from the PR's base branch, so a change here applies to PRs opened after it merges.
+
+### Procedure
+- The review job is read-only (`.github/workflows/claude.yml`): no file edits, commits,
+  pushes, issues, PR title/body edits or `gh api` calls. Findings go only in the review
+  comment; the fix loop (`claude-review-fix.yml`) applies them.
+- Read every changed file in full (`gh pr diff --name-only`, then Read each), not only the
+  diff hunks. `CLAUDE.md`, `.claude/`, `AGENTS.md`, `.mcp.json` and `.husky/` hold the base
+  branch's copies during the review: read the PR's version with `git show HEAD:<path>`.
+- Run the tests that cover the changed files (`npx vitest run <paths>` or the project's
+  `npm run test:<suite>`), plus the project's lint and type-check scripts. A failing suite
+  is a finding; name the suites you ran in the review.
+- The fix loop cannot change `CLAUDE.md`, `.claude/`, `AGENTS.md`, `.mcp.json` or `.husky/`:
+  findings there come back as a PR comment for a person to handle.
+
+### Output
+- Report ONLY actionable findings (things that need to change)
+- Do NOT list files/functions that are correct — no "clean" confirmations
+- If everything is clean, just say "No issues found" and stop
+- Categorize findings as **Critical**, **Important**, or **Minor**, each with file and line
+- NEVER dismiss a finding as "acceptable" or "carry-over"
+- End with a verdict: **PASS**, **PASS_WITH_CONCERNS**, or **FAIL**
+
+### Re-Review (when previous review comments exist)
+- Check if previously flagged findings have been resolved
+- Report only: (1) findings that are STILL unresolved, (2) NEW findings
+- Do NOT re-report findings that were fixed
+- If all previous findings are resolved and no new ones, verdict is PASS
+
 ## Project Context
 
 - See `.iago/PROJECT.md` for vision, constraints, and architecture decisions

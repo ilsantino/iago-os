@@ -1,5 +1,8 @@
 name: Claude Code
 
+# issue_comment workflows always run the DEFAULT branch's copy of this file:
+# a change here takes effect only once it is on main.
+
 on:
   issue_comment:
     types: [created]
@@ -8,36 +11,102 @@ on:
   issues:
     types: [opened, assigned]
   pull_request:
-    types: [opened, synchronize, reopened, assigned]
+    types: [opened, reopened, assigned]
+
+concurrency:
+  group: claude-review-${{ github.event.issue.number || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
 
 jobs:
   claude:
+    # Comment triggers need an author with write access: the job installs the PR's
+    # dependencies (npm ci) before the action runs its own actor check.
     if: |
       (
-        (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')) ||
-        (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude')) ||
+        (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') &&
+          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) ||
+        (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude') &&
+          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) ||
         (github.event_name == 'issues' && github.event.action == 'assigned' && github.event.assignee.login == 'claude[bot]') ||
         (github.event_name == 'pull_request' && github.event.action == 'assigned' && github.event.assignee.login == 'claude[bot]')
       ) && (
         !github.event.issue.pull_request || github.event.issue.state == 'open'
       )
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Read-only. The reviewer writes through the Claude GitHub App token (OIDC, hence
+    # id-token: write), and only to its own review comment; the signal step uses GH_PAT.
+    # Nothing here needs GITHUB_TOKEN to write. actions: read lets the reviewer read
+    # this PR's CI results.
     permissions:
-      contents: write
-      pull-requests: write
-      issues: write
+      contents: read
+      pull-requests: read
+      issues: read
       id-token: write
       actions: read
     steps:
+      # Check out the PR head (not the default branch) so `npm ci` installs the PR's
+      # lockfile and the reviewer can run the suites the diff touches.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ github.event.issue.pull_request && format('refs/pull/{0}/head', github.event.issue.number) || github.event.pull_request && format('refs/pull/{0}/head', github.event.pull_request.number) || '' }}
 
-      # Review instructions go in project CLAUDE.md "CI Review Rules" section.
-      # custom_instructions not valid v1 input — silently ignored.
+      # Node toolchain only when the repo has a root package.json. Version from .nvmrc
+      # when present, else 20. The npm cache and `npm ci` need a lockfile; without one,
+      # `npm install`.
+      - name: Detect Node project
+        id: node
+        run: |
+          echo "present=$([ -f package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "nvmrc=$([ -f .nvmrc ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "lockfile=$([ -f package-lock.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        if: steps.node.outputs.present == 'true'
+        with:
+          node-version: ${{ steps.node.outputs.nvmrc != 'true' && '20' || '' }}
+          node-version-file: ${{ steps.node.outputs.nvmrc == 'true' && '.nvmrc' || '' }}
+          cache: ${{ steps.node.outputs.lockfile == 'true' && 'npm' || '' }}
+
+      - name: Install dependencies
+        if: steps.node.outputs.present == 'true'
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+
+      # Review instructions: the project's CLAUDE.md "CI Review Rules" section (shipped by
+      # iago-os templates/client-project/CLAUDE.md.template): read every changed file in
+      # full, run the suites that cover it, report in the review comment only.
+      # custom_instructions is not a valid v1 input — it was silently ignored.
+      #
+      # On a PR the action restores CLAUDE.md, .claude/, AGENTS.md, .mcp.json, .husky/
+      # (and a few more) from the base branch before Claude starts; the PR's copies stay
+      # under .claude-pr/. So the review rules are the PR BASE branch's, and
+      # `git show HEAD:<path>` reads the PR's version of a restored file.
+      #
+      # claude_args:
+      # - --permission-mode default: the action's default is auto mode, where a safety
+      #   review can approve tools outside --allowedTools (that is how Sentria's
+      #   reviewer opened an issue and rewrote a PR body, sentria#626). Default mode
+      #   denies anything no allow rule covers, so the list below is strict.
+      # - --allowedTools: read + run tests. Tag mode adds its own read tools, the CI
+      #   status tools and the tool that updates the review comment.
+      # - --disallowedTools: no file edits, commits, pushes, issues, PR edits or raw API
+      #   calls, even if a broader rule would allow them.
+      # use_commit_signing: true makes tag mode offer commits only through the
+      # mcp__github_file_ops__* tools (denied below) instead of git wrapper scripts.
+      # "Read-only" is enforced by these rules, not by the token: the App token can
+      # still write. That stops accidents, not a hostile prompt.
       - uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          use_commit_signing: "true"
+          claude_args: |
+            --model claude-opus-5-5
+            --max-turns 150
+            --permission-mode default
+            --allowedTools "Read,Glob,Grep,Bash(npm:*),Bash(npx:*),Bash(node:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh pr view:*),Bash(gh pr diff:*)"
+            --disallowedTools "Edit,MultiEdit,Write,NotebookEdit,Bash(git commit:*),Bash(git push:*),Bash(git add:*),Bash(gh issue:*),Bash(gh pr edit:*),Bash(gh pr create:*),Bash(gh pr merge:*),Bash(gh api:*),mcp__github_file_ops__commit_files,mcp__github_file_ops__delete_files"
 
       # Post a signal comment AFTER the action completes.
       # The action edits its own comment to add "Claude finished", but

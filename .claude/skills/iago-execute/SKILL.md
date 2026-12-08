@@ -154,7 +154,9 @@ turn caps):
 7. **Summary** — writes `.iago/summaries/` + telemetry NDJSON
 
 After the Workflow completes, the async GitHub review-fix loop runs
-(`claude-review-fix.yml`): Claude reviews → fixes → re-tags → max 5 rounds.
+(`claude-review-fix.yml`): Claude reviews (read-only reviewer) → fixes → re-tags →
+5 rounds per @claude tag. `issue_comment` workflows run the DEFAULT branch's copy
+of the workflow file, so a repo gets a loop fix only once it is on its default branch.
 
 **If a plan's Workflow throws** (stress BLOCK, build fail after 2 attempts, or
 Critical/Important findings persisting after 2 fix rounds): STOP. Report the

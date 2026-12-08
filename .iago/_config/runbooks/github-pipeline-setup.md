@@ -4,6 +4,28 @@ Step-by-step guide for enabling the iaGO review-fix loop on any GitHub repo.
 This powers the async PR review cycle: pipeline creates PR → tags @claude →
 Claude reviews → fixes findings → re-reviews → posts summary → you merge.
 
+How the loop behaves (since the 2026-12 port of sentria#626):
+
+- The reviewer (`claude.yml`) is read-only: Opus, up to 150 turns, strict tool
+  list (`--permission-mode default`). It reads every changed file, runs the tests
+  that cover them and reports findings only in its review comment. It cannot edit
+  files, commit, open issues or edit the PR. Read-only is enforced by tool rules,
+  not by the token.
+- The fix agent (`claude-review-fix.yml`) commits but never pushes; the workflow
+  resets `CLAUDE.md`, `.claude/`, `AGENTS.md`, `.mcp.json`, `.husky/` (and the
+  other config paths the action restores from the base branch) to the PR's own
+  state, then pushes with `GH_PAT`. Findings in those paths come back as a PR
+  comment for a person.
+- The budget is 5 rounds per @claude tag: each `/iago-prfix` starts a fresh cycle.
+- Comment triggers need an author with write access (OWNER / MEMBER /
+  COLLABORATOR): the job runs `npm ci` on the PR head before the action's own
+  actor check.
+- Cost: every review is an Opus run with a dependency install and tests, and one
+  @claude tag can trigger up to six of them (first review + five re-reviews), on
+  the `CLAUDE_CODE_OAUTH_TOKEN` subscription.
+- `issue_comment` workflows run the DEFAULT branch's copy of the workflow file,
+  so a repo gets a loop fix only once it is on its default branch.
+
 ## What You Need
 
 Two GitHub secrets on the target repo:
@@ -82,7 +104,7 @@ This token lets workflows post comments that trigger other workflows.
    - **Resource owner:** `bas-labs` (the org that owns your repos)
    - **Repository access:** select **All repositories** (or pick specific ones)
    - **Permissions → Repository permissions:**
-     - `Contents`: **Read and write** (fix agent needs to push commits)
+     - `Contents`: **Read and write** (the fix workflow pushes the agent's commits with it)
      - `Issues`: **Read and write** (signal comments are posted on issues)
      - `Pull requests`: **Read and write** (fix agent reads PR diff, posts comments)
      - `Metadata`: **Read-only** (auto-selected, required)
@@ -134,8 +156,9 @@ cp templates/client-project/.github/workflows/claude-review-fix.yml \
    /path/to/client-repo/.github/workflows/
 ```
 
-**Push to the default branch (usually `main`).** The `issue_comment` trigger
-only fires if the workflow file exists on the default branch. If you put it on
+**Push to the default branch (usually `main`).** `issue_comment` workflows run
+the DEFAULT branch's copy of the workflow file, so a repo gets the loop (and any
+later fix to it) only once the file is on its default branch. If you put it on
 a feature branch, nothing will happen.
 
 ```bash
@@ -147,13 +170,26 @@ git push origin main
 
 ## Step 4: Add CI Review Rules to CLAUDE.md
 
-The GitHub Action reads the repo's `CLAUDE.md` for review instructions. Add a
-`## CI Review Rules` section. Minimum viable version:
+The GitHub Action reads the repo's `CLAUDE.md` for review instructions, from the
+PR's BASE branch (the action restores it before Claude runs). Projects created
+from `templates/client-project/CLAUDE.md.template` already have the section;
+otherwise add a `## CI Review Rules` section. Minimum viable version:
 
 ```markdown
 ## CI Review Rules
 
 When reviewing PRs (triggered by @claude), follow these rules:
+
+### Procedure
+- The review job is read-only: no file edits, commits, pushes, issues, PR
+  title/body edits or `gh api` calls. Findings go only in the review comment;
+  the fix loop applies them.
+- Read every changed file in full (`gh pr diff --name-only`, then Read each).
+  `CLAUDE.md`, `.claude/`, `AGENTS.md`, `.mcp.json`, `.husky/` hold the base
+  branch's copies during the review: read the PR's version with
+  `git show HEAD:<path>`.
+- Run the tests that cover the changed files, plus lint and type-check. A
+  failing suite is a finding; name the suites you ran.
 
 ### Output
 - Report ONLY actionable findings (things that need to change)
@@ -211,11 +247,20 @@ If the `Claude Code` workflow fires but `Claude Review Fix Loop` does not, the
 
 ### "Resource not accessible by integration"
 
-The `GITHUB_TOKEN` doesn't have write permissions. Check that your workflow has:
+Both jobs are deliberately narrow; check they match the template:
 
 ```yaml
+# claude.yml (reviewer, read-only — it writes only through the Claude App token)
 permissions:
-  contents: write
+  contents: read
+  pull-requests: read
+  issues: read
+  id-token: write
+  actions: read
+
+# claude-review-fix.yml (pushes go through GH_PAT)
+permissions:
+  contents: read
   pull-requests: write
   issues: write
   id-token: write
@@ -234,20 +279,30 @@ Verify `GH_PAT` is set and has `Issues: Read and write` permission.
 - If org-level, verify the repo is in the secret's repository access list
 - Token may have expired — regenerate from Anthropic Console
 
-### Fix agent can't push commits
+### Fix commits never reach the PR
 
-`GH_PAT` needs `Contents: Read and write` permission. The `checkout` step in
-`claude-review-fix.yml` uses `GH_PAT` as the token, so pushes authenticate
-through it.
+The fix agent only commits; the `Push fix commits` step pushes with `GH_PAT`
+in the push URL. It cannot use `origin`: the action strips the checkout's
+`GH_PAT` header, points `origin` at its own App token and revokes that token
+when its step ends. `GH_PAT` needs `Contents: Read and write`. When the push
+fails the run goes red and the loop does not re-tag @claude.
+
+### A finding in CLAUDE.md or .claude/ is never fixed
+
+By design. The action swaps those paths for the base branch's copies, and the
+push step resets them to the PR's own state, so the fix agent answers with a PR
+comment instead. Fix them locally and tag again (`/iago-prfix`).
 
 ### Workflows don't fire at all
 
-`issue_comment` workflows **must exist on the default branch**. If you added
-them on a feature branch, they won't trigger until merged to main.
+`issue_comment` workflows **must exist on the default branch**, and they run the
+default branch's copy. If you added or changed them on a feature branch, nothing
+changes until that reaches the default branch. Comment triggers also need an
+author with write access (OWNER / MEMBER / COLLABORATOR).
 
 ### Loop runs more than expected
 
-The loop is capped at 5 rounds. If it's hitting max rounds repeatedly, the
+The loop is capped at 5 rounds per @claude tag. If it's hitting max rounds repeatedly, the
 CI Review Rules in `CLAUDE.md` may be too strict or the findings are
 genuinely hard to auto-fix. Check the PR comments for the pattern.
 
@@ -272,5 +327,5 @@ console.anthropic.com for token management.
 | Add org secret | https://github.com/organizations/bas-labs/settings/secrets/actions |
 | Claude Code OAuth | https://console.anthropic.com → Settings → Claude Code |
 | Workflow templates | `templates/client-project/.github/workflows/` |
-| Munet workflows | `clients/munet-web/.github/workflows/` (live reference) |
+| Live reference | iago-os `.github/workflows/` (same loop, plus iago-os's own review procedure) |
 | Pipeline script | `scripts/execute-pipeline.sh` (local pipeline, not GitHub) |

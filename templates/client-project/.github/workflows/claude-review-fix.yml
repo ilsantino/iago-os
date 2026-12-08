@@ -9,11 +9,18 @@ name: Claude Review Fix Loop
 # signal comment via GH_PAT after the action completes.
 #
 # Loop: claude.yml (review + signal) → this (fix) → tag @claude → claude.yml
-# Breaks when: review is clean, or max 5 rounds.
+# Breaks when: review is clean, or 5 fix rounds since the latest human @claude tag.
+#
+# issue_comment workflows always run the DEFAULT branch's copy of this file:
+# a change here takes effect only once it is on main.
 
 on:
   issue_comment:
     types: [created]
+
+concurrency:
+  group: claude-review-fix-${{ github.event.issue.number }}
+  cancel-in-progress: false
 
 jobs:
   fix:
@@ -24,8 +31,10 @@ jobs:
       github.event.issue.state == 'open' &&
       contains(github.event.comment.body, '[claude-review-complete]')
     runs-on: ubuntu-latest
+    # contents: read — pushes authenticate with GH_PAT explicitly, never GITHUB_TOKEN.
+    # issues/pull-requests: write for the max-rounds notice.
     permissions:
-      contents: write
+      contents: read
       pull-requests: write
       issues: write
       id-token: write
@@ -58,25 +67,61 @@ jobs:
             const claudeComments = comments.filter(c =>
               c.user.login === 'claude[bot]'
             );
-            const latestReview = claudeComments.length > 0
-              ? claudeComments[claudeComments.length - 1].body.toLowerCase()
+            const latestReviewRaw = claudeComments.length > 0
+              ? claudeComments[claudeComments.length - 1].body
               : '';
+            const latestReview = latestReviewRaw.toLowerCase();
 
             const cleanSignals = [
               'no issues found', 'no issues', 'no findings',
-              'lgtm', 'looks good', 'no concerns', 'approved',
+              'no concerns', 'nothing to flag', 'no actionable findings',
               'all findings resolved', 'all findings addressed',
               'all issues resolved', 'all issues addressed',
-              'nothing to flag', 'no actionable findings',
+              'all fixes verified', 'all fixes look correct',
+              'all changes look correct', 'everything is addressed',
+              'all items addressed', 'no remaining findings',
+              'no remaining issues',
+              // Español — el repo pide reseñas en este idioma.
+              'sin hallazgos', 'ningún hallazgo', 'ningun hallazgo',
+              'no hay hallazgos', 'sin observaciones', 'listo para merge',
             ];
-            // Check clean signals OR a PASS verdict without Critical/Important findings
-            const hasCleanSignal = cleanSignals.some(s => latestReview.includes(s));
-            // Minor: findings intentionally not checked — per pipeline rules, Minor does
-            // not block a PASS verdict. Only Critical and Important prevent clean detection.
+            // Removed 'lgtm', 'looks good', 'approved', 'clean' — too broad.
+            // "LGTM with minor notes" falsely triggered clean detection.
+            // Also gate on no active findings (severity labels with numbers/dashes).
+            // BILINGÜE A PROPÓSITO. Este repo pide reseñas en ESPAÑOL, y hasta
+            // 2026-08-13 esta línea sólo buscaba severidades en inglés: una reseña
+            // con hallazgos en español caía en `allChecked` y el bucle la declaraba
+            // limpia. Los hallazgos no se ignoraban por criterio — eran invisibles.
+            // Se detecta la severidad en las dos formas (`Critical:` inglés,
+            // `(Moderado)` español) y además el encabezado de la sección.
+            const SEVERIDAD = /\b(critical|important|minor)\s*[-—:#\d(]|\((cr[ií]tico|importante|moderado|menor|trivial)/i;
+            const SECCION_HALLAZGOS = /^#{1,6}\s*(hallazgos|findings)\b/im;
+            const hasActiveFinding = SEVERIDAD.test(latestReview) || SECCION_HALLAZGOS.test(latestReview);
+            const hasCleanSignal = cleanSignals.some(s => latestReview.includes(s))
+              && !hasActiveFinding;
             const hasPassVerdict = /verdict[:\s]*\*{0,2}\s*pass\b/i.test(latestReview)
               && !/\*{0,2}critical\*{0,2}\s*:/i.test(latestReview)
               && !/\*{0,2}important\*{0,2}\s*:/i.test(latestReview);
-            const isClean = hasCleanSignal || hasPassVerdict;
+            // Catch-all: all checked items with no unchecked items suggests clean
+            // El catch-all usa la MISMA detección bilingüe. Antes miraba sólo
+            // `critical`/`important` en inglés, así que una reseña en español con
+            // su lista de verificación completa se declaraba limpia por aquí
+            // aunque trajera hallazgos — el agujero real del bucle.
+            const allChecked = latestReview.includes('- [x]')
+              && !latestReview.includes('- [ ]')
+              && !hasActiveFinding;
+            const isClean = hasCleanSignal || hasPassVerdict || allChecked;
+
+            // Loop guard: if a summary was already posted, don't post another.
+            // Prevents summary→signal→summary infinite loops.
+            const summaryAlreadyPosted = claudeComments.some(c =>
+              c.body.toLowerCase().includes('## review summary')
+            );
+            if (summaryAlreadyPosted && isClean) {
+              core.info('Summary already posted and review is clean — stopping loop');
+              core.setOutput('skip', 'true');
+              return;
+            }
 
             // Also check inline review comments from claude[bot]
             const reviewComments = await github.paginate(github.rest.pulls.listReviewComments, {
@@ -99,8 +144,23 @@ jobs:
             }
 
             // Count fix rounds by [review-fix-loop] re-tag comments (any author,
-            // since GH_PAT posts as the token owner, not github-actions[bot])
-            const retagComments = comments.filter(c =>
+            // since GH_PAT posts as the token owner, not github-actions[bot]),
+            // but only those after the latest human @claude tag (a fresh /iago-prfix
+            // or pipeline tag): the newest comment that mentions @claude, is not a
+            // bot's and is not the loop's own [review-fix-loop] re-tag (posted with
+            // GH_PAT, so it carries a human login). Counting over the PR's whole life
+            // left a second /iago-prfix with zero rounds (sentria#621). No human tag
+            // found → count over the whole PR, as before.
+            const isBot = c => c.user.type === 'Bot' || c.user.login.endsWith('[bot]');
+            let tagIndex = -1;
+            for (let i = comments.length - 1; i >= 0; i--) {
+              const c = comments[i];
+              if (!isBot(c) && c.body.includes('@claude') && !c.body.includes('[review-fix-loop]')) {
+                tagIndex = i;
+                break;
+              }
+            }
+            const retagComments = comments.slice(tagIndex + 1).filter(c =>
               c.body.includes('[review-fix-loop]')
             );
             const round = retagComments.length + 1;
@@ -112,6 +172,7 @@ jobs:
             } else {
               core.setOutput('skip', 'false');
               core.setOutput('round', round.toString());
+              core.setOutput('review', latestReviewRaw);
             }
 
       - name: Post max-rounds notice
@@ -123,7 +184,7 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: context.issue.number,
-              body: '[review-fix-loop] Max rounds (5) reached. Manual review required.'
+              body: '[review-fix-loop] Max rounds (5) reached for this review tag. Manual review required; a new tag (/iago-prfix) starts a fresh 5-round cycle.'
             });
 
       - uses: actions/checkout@v4
@@ -134,56 +195,123 @@ jobs:
           token: ${{ secrets.GH_PAT }}
 
       - name: Configure git
+        id: git
         if: steps.pr.outputs.skip != 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
+          echo "base_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      # Node toolchain only when the repo has a root package.json, so the agent can run
+      # the suites that cover its fixes. Version from .nvmrc when present, else 20. The
+      # npm cache and `npm ci` need a lockfile; without one, `npm install`.
+      - name: Detect Node project
+        id: node
+        if: steps.pr.outputs.skip != 'true'
+        run: |
+          echo "present=$([ -f package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "nvmrc=$([ -f .nvmrc ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "lockfile=$([ -f package-lock.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        if: steps.pr.outputs.skip != 'true' && steps.node.outputs.present == 'true'
+        with:
+          node-version: ${{ steps.node.outputs.nvmrc != 'true' && '20' || '' }}
+          node-version-file: ${{ steps.node.outputs.nvmrc == 'true' && '.nvmrc' || '' }}
+          cache: ${{ steps.node.outputs.lockfile == 'true' && 'npm' || '' }}
+
+      - name: Install dependencies
+        if: steps.pr.outputs.skip != 'true' && steps.node.outputs.present == 'true'
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+
+      # The agent edits and commits; it never pushes, opens issues, edits the PR or
+      # calls the API (--disallowedTools). --permission-mode acceptEdits turns off the
+      # action's auto mode, so --allowedTools is a strict list (Claude Code denies all
+      # tools in CI without one). The step after it pushes, once protected config
+      # paths are put back.
       - name: Fix review findings
         id: fix
         if: steps.pr.outputs.skip != 'true'
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          # --allowedTools REQUIRED — Claude Code denies all tools in CI without it.
-          claude_args: '--max-turns 50 --allowedTools "Edit,Write,Read,Bash,Glob,Grep"'
+          claude_args: |
+            --max-turns 50
+            --permission-mode acceptEdits
+            --allowedTools "Edit,Write,Read,Glob,Grep,Bash(git add:*),Bash(git commit:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(npm:*),Bash(npx:*),Bash(node:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*)"
+            --disallowedTools "Bash(git push:*),Bash(gh issue:*),Bash(gh pr edit:*),Bash(gh pr create:*),Bash(gh pr merge:*),Bash(gh api:*)"
           prompt: |
             Review-fix agent. Round ${{ steps.pr.outputs.round }}/5.
 
-            Fix ALL findings from latest claude[bot] review. Priority: Critical → Important → Minor.
+            Fix ALL findings from the latest claude[bot] review, quoted below. Priority: Critical → Important → Minor.
             Low on turns → ensure Critical+Important done before Minor.
 
             Steps:
-            1. Read review: gh api repos/${{ github.repository }}/issues/${{ github.event.issue.number }}/comments --jq '.[] | select(.user.login == "claude[bot]") | .body' | tail -1
-            2. For each finding: read file → fix → verify fix (re-read file)
-            3. Commit+push: git add -A && git commit -m "fix: review findings (round ${{ steps.pr.outputs.round }})" && git push
+            1. Read the review below.
+            2. For each finding: read file → fix → verify fix (re-read file; run the test suite that
+               covers it — `npm test` or the project's `npm run test:<suite>`).
+            3. Commit: stage the files you changed by path (`git add <file>...`, never `git add -A` or `git add .`),
+               then `git commit -m "fix: review findings (round ${{ steps.pr.outputs.round }})"`. Do NOT push — the workflow pushes.
 
             Rules:
             - Fix every finding regardless of severity
             - Verify each fix before moving on
             - Same finding from previous round → different approach
-            - 2 failed attempts on one finding → explain in PR comment
+            - 2 failed attempts on one finding → explain in a PR comment (`gh pr comment`)
             - No @claude tags — later step handles re-tag
-            - Must commit+push even if changes small
+            - Must commit even if changes small
+            - Never edit, stage or commit CLAUDE.md, AGENTS.md, .claude/, .claude-pr/, .mcp.json or .husky/.
+              The action replaces them with the base branch's copies; they are not part of the PR's fix,
+              and the push step puts them back. If a finding asks for a change there, list it in one PR
+              comment as needing a local fix instead.
+            - Never open issues, edit the PR title or body, or create, merge or close PRs.
 
-      # Fallback: commit+push changes fix agent left uncommitted
-      - name: Push remaining changes
+            Latest review:
+
+            ${{ steps.pr.outputs.review }}
+
+      # Push the agent's commits plus anything it left uncommitted, never the config
+      # paths the action restores from the base branch before running Claude (CLAUDE.md,
+      # .claude/, …; see the action's docs/security.md). A blanket `git add -A` here
+      # committed main's CLAUDE.md into a Sentria PR (sentria#626). Every protected path is
+      # put back to its state at the round's start (base_sha), which also undoes any agent
+      # commit to one.
+      #
+      # The push authenticates with GH_PAT explicitly, not through `origin`: the action
+      # strips the checkout's GH_PAT header, points origin at its own App token, and
+      # revokes that token when its step ends, so a plain `git push` here fails.
+      - name: Push fix commits
         id: fallback
         if: always() && steps.pr.outputs.skip != 'true'
+        env:
+          BASE_SHA: ${{ steps.git.outputs.base_sha }}
+          HEAD_REF: ${{ steps.pr.outputs.head_ref }}
+          ROUND: ${{ steps.pr.outputs.round }}
+          GH_PAT: ${{ secrets.GH_PAT }}
         run: |
-          if [ -n "$(git status --porcelain)" ]; then
-            echo "Fix agent left uncommitted changes — pushing them"
-            git add -A
-            git commit -m "fix: address review findings (round ${{ steps.pr.outputs.round }}) [fallback]"
-            git push
+          set -euo pipefail
+          PROTECTED=(CLAUDE.md CLAUDE.local.md AGENTS.md .claude .claude-pr .mcp.json .claude.json .gitmodules .ripgreprc .husky)
+          git rm -r -q --cached --ignore-unmatch -- "${PROTECTED[@]}"
+          rm -rf -- "${PROTECTED[@]}"
+          git ls-tree -r -z --name-only "$BASE_SHA" -- "${PROTECTED[@]}" | xargs -0 -r git checkout "$BASE_SHA" --
+          git add -A
+          if ! git diff --cached --quiet; then
+            echo "Committing what the fix agent left uncommitted (protected paths reset to $BASE_SHA)"
+            git commit -m "fix: address review findings (round ${ROUND}) [fallback]"
+          fi
+          if [ "$(git rev-parse HEAD)" != "$BASE_SHA" ]; then
+            git push "https://x-access-token:${GH_PAT}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${HEAD_REF}"
           else
-            echo "Working tree clean — fix agent already pushed (or made no changes)"
+            echo "No changes to push"
           fi
 
       # Re-tag @claude via PAT (GITHUB_TOKEN can't trigger other workflows).
       # always() — fix failure must not silently kill loop. Round limit guards infinite loops.
+      # Not after a failed push: re-reviewing unchanged code would burn the rounds; the
+      # red run is the signal.
       - name: Tag @claude for re-review
-        if: always() && steps.pr.outputs.skip != 'true' && steps.fix.outcome != 'skipped'
+        if: always() && steps.pr.outputs.skip != 'true' && steps.fix.outcome != 'skipped' && steps.fallback.outcome == 'success'
         uses: actions/github-script@v7
         with:
           github-token: ${{ secrets.GH_PAT }}
@@ -214,13 +342,18 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          # 25, no 10. This step reads the PR, ALL its comments and the touched
+          # 25, not 10. This step reads the PR, ALL its comments and the touched
           # files before writing anything: on a PR with several review rounds,
           # 10 turns are spent reading and the step dies with "Reached maximum
           # number of turns". The loop had already reported CLEAN, so the run
           # goes red for a summary that never posted — it reads as a failed
           # review. Observed on rsf-flow-tool PR #3.
-          claude_args: '--max-turns 25 --allowedTools "Read,Bash(gh:*),Glob,Grep"'
+          # Strict list (no auto mode): read the PR, post one comment. No issues, no PR edits.
+          claude_args: |
+            --max-turns 25
+            --permission-mode default
+            --allowedTools "Read,Glob,Grep,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*)"
+            --disallowedTools "Edit,MultiEdit,Write,Bash(gh issue:*),Bash(gh pr edit:*),Bash(gh api:*)"
           prompt: |
             The review-fix loop has completed — all findings are resolved.
 
@@ -245,7 +378,8 @@ jobs:
 
             To gather context:
             1. Read the PR description: `gh pr view ${{ github.event.issue.number }}`
-            2. Read all comments: `gh api repos/${{ github.repository }}/issues/${{ github.event.issue.number }}/comments`
+            2. Read all comments: `gh pr view ${{ github.event.issue.number }} --comments`
             3. Read the diff: `gh pr diff ${{ github.event.issue.number }}`
 
-            Post the summary as a single, clean comment. No @claude tags.
+            Post the summary as a single, clean comment with `gh pr comment ${{ github.event.issue.number }} --body "<summary>"`.
+            No @claude tags. Do not open issues or edit the PR title or body.
