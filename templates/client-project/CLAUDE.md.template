@@ -91,8 +91,9 @@ branch, including reviews of PRs already open.
   are done, name the checks you could not verify, without a severity label. A repository
   without CI gets a review without check results: say so once.
 - The fix loop cannot change `CLAUDE.md`, `.claude/`, `AGENTS.md`, `.mcp.json`, `.husky/`,
-  `.npmrc`, `bunfig.toml` or `.github/workflows/`, and runs no fix rounds on a PR whose
-  author is a bot or lacks write access: findings there come back for a person to handle.
+  `.npmrc`, `bunfig.toml` or `.github/workflows/`, and a PR whose author is a bot or lacks
+  write access is neither reviewed nor fixed in CI: findings there, and such PRs, are for
+  a person to handle.
 
 ### Output
 - Report ONLY actionable findings (things that need to change)

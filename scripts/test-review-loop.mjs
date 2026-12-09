@@ -123,6 +123,17 @@ const targetCases = {
     payload: { issue: { number: 7, pull_request: {} } }, pr: deletedForkPr, expect: { skip: 'true' } },
   'review comment on a fork PR → skipped': {
     payload: { pull_request: { number: 8 } }, pr: forkPr, expect: { skip: 'true' } },
+  // The PR's title and body reach the reviewer unfiltered.
+  'PR by a bot (Dependabot) → skipped': {
+    payload: { issue: { number: 7, pull_request: {} } }, pr: authoredBy({ login: 'dependabot[bot]', type: 'Bot' }), expect: { skip: 'true' } },
+  'PR by a read-only author, tagged by a maintainer → skipped': {
+    actor: 'maintainer', payload: { issue: { number: 7, pull_request: {} } }, pr: authoredBy({ login: 'reader', type: 'User' }), expect: { skip: 'true' } },
+  'PR by a non-collaborator from an existing branch → skipped': {
+    payload: { issue: { number: 7, pull_request: {} } }, pr: authoredBy({ login: 'drive-by', type: 'User' }), expect: { skip: 'true' } },
+  'PR by a deleted account → skipped': {
+    payload: { issue: { number: 7, pull_request: {} } }, pr: authoredBy(null), expect: { skip: 'true' } },
+  'PR by a maintainer (write) → reviewed': {
+    payload: { issue: { number: 7, pull_request: {} } }, pr: authoredBy({ login: 'maintainer', type: 'User' }), expect: { skip: 'false', ref: 'refs/pull/7/head' } },
   'review comment on a same-repo PR → its head': {
     payload: { pull_request: { number: 8 } }, pr: sameRepoPr, expect: { skip: 'false', ref: 'refs/pull/8/head' } },
   'plain issue → skipped, no PR lookup': {
@@ -313,6 +324,18 @@ const roundCases = {
   'conditional PASS with a ticked checklist → not clean': {
     comments: reviewed(`${checklist}**Verdict:** PASS once c.ts:9 stops dropping rows`), expect: NOT_CLEAN },
   'PASS with trailing punctuation and emoji → clean': { comments: reviewed('No issues found.\n\n**Verdict:** **PASS** ✅.'), expect: CLEAN },
+  // An unreadable verdict is never clean, whatever clean phrase sits elsewhere.
+  'conditional PASS plus a clean phrase elsewhere → not clean': {
+    comments: reviewed('Race on save in c.ts:9. No concerns with the tests.\n\nVerdict: PASS, but fix the race first'), expect: NOT_CLEAN },
+  'conditional PASS plus "no issues" about other files → not clean': {
+    comments: reviewed('Data loss on save in c.ts:9; no issues found in the other files.\n\nVerdict: PASS only after the data loss is fixed'), expect: NOT_CLEAN },
+  // A severity word at the end of a line is not a label for the next line.
+  'checklist naming the severities, then PASS → clean': {
+    comments: reviewed('- [x] Report findings as Critical, Important or Minor\n- [x] Post the verdict\n\nNo issues found.\n\nVerdict: PASS'), expect: CLEAN },
+  '"nothing critical" before a verdict heading → clean': {
+    comments: reviewed('No issues found; nothing critical\n\n## Verdict\n\nPASS'), expect: CLEAN },
+  'severity list before a numbered list → clean': {
+    comments: reviewed('Labels used: critical, important, minor\n1. auth reviewed\n\nNo issues found.\n\nVerdict: PASS'), expect: CLEAN },
   'unreadable verdict with a ticked checklist → not clean': {
     comments: reviewed(`${checklist}Verdict: conditional`), expect: NOT_CLEAN },
   'quoted PASS, then an unreadable last verdict → not clean': {
@@ -568,6 +591,15 @@ for (const dir of COPIES) {
     assert.equal(r.files['CLAUDE.md'], 'PR');
   });
 
+  // A round that changes nothing still leaves the agent's notes in the bundle step's log.
+  await check(`${label}: an empty notes commit changes nothing, and its notes reach the log`, () => {
+    const r = roundScenario(files, `${ACTION_RESTORE}
+      git commit -q --allow-empty -m "fix: review findings (round 1)" -m "Not fixed: every finding is in CLAUDE.md"`);
+    assert.equal(r.bundleRes.status, 0, r.bundleRes.stderr);
+    assert.equal(r.fix.changed, 'false');
+    assert.match(r.bundleRes.stdout, /Not fixed: every finding is in CLAUDE\.md/, r.bundleRes.stdout);
+  });
+
   await check(`${label}: nothing changed → no bundle, changed=false`, () => {
     const r = roundScenario(files, ACTION_RESTORE);
     assert.equal(r.bundleRes.status, 0, r.bundleRes.stderr);
@@ -740,8 +772,12 @@ for (const dir of COPIES) {
       assert.match(args[1], /^\s+--setting-sources user$/m, `${name}: no --setting-sources user`);
     }
     const summaryTools = summaryJob.match(/--allowedTools "([^"]*)"/)[1].split(',');
-    assert.deepEqual(summaryTools.filter(t => !/^(Read|Glob|Grep|Bash\(gh pr comment:\*\))$/.test(t)), [],
-      'summary tools beyond read and gh pr comment (no gh pr view: it reads unfiltered comments; no gh pr diff: it reads the live head)');
+    assert.deepEqual(summaryTools.filter(t => !/^(Read|Glob|Grep|Bash\(gh pr comment \$\{\{ github\.event\.issue\.number \}\}:\*\))$/.test(t)), [],
+      'summary tools beyond read and gh pr comment on this PR (no gh pr view: it reads unfiltered comments; no gh pr diff: it reads the live head)');
+    // It posts with the App token; the job's GITHUB_TOKEN only checks out.
+    const summaryPerms = summaryJob.match(/\n    permissions:\n((?: {6}.*\n)+)/)?.[1] ?? '';
+    assert.match(summaryPerms, /id-token: write/);
+    assert.doesNotMatch(summaryPerms.replace('id-token: write', ''), /: write/, `summary permissions: ${summaryPerms.trim()}`);
     assert.doesNotMatch(summaryJob, /--comments/, 'the summary reads the PR comments');
     assert.match(summaryJob, /\$\{\{ needs\.check\.outputs\.review \}\}/, 'the summary does not get the bound review');
   });
@@ -769,6 +805,57 @@ for (const dir of COPIES) {
     assert.ok(!tools.includes('Bash(gh pr comment:*)'), 'the fix agent may still comment');
     assert.ok(job.match(/--disallowedTools "([^"]*)"/)[1].split(',').includes('Bash(gh pr comment:*)'), 'gh pr comment not denied');
     assert.doesNotMatch(job, /PR comment \(`gh pr comment`\)|in one PR comment/, 'the fix prompt still asks for a PR comment');
+  });
+  // The env scrub alone leaves the agent's process readable through /proc; bubblewrap
+  // must be installed and working before the agent runs the PR's tests.
+  await check(`${dir}/claude-review-fix.yml fix agent's commands are isolated, fail closed`, () => {
+    const fixLoop = fs.readFileSync(path.join(ROOT, dir, 'claude-review-fix.yml'), 'utf8');
+    const job = fixLoop.slice(fixLoop.indexOf('\n  fix:\n'), fixLoop.indexOf('\n  publish:\n'));
+    const iso = job.indexOf("- name: Isolate the fix agent's commands");
+    const fix = job.indexOf('- name: Fix review findings');
+    assert.ok(iso > 0 && iso < fix, 'no isolation step before the fix step');
+    const step = job.slice(iso, fix);
+    assert.match(step, /apt-get install -y --no-install-recommends bubblewrap/);
+    assert.match(step, /apparmor_restrict_unprivileged_userns=0/);
+    assert.match(step, /^\s+bwrap --dev-bind \/ \/ --unshare-pid --proc \/proc /m, 'isolation is not checked');
+    assert.match(step, /set -euo pipefail/);
+    assert.doesNotMatch(step, /continue-on-error|\|\| true/, 'the isolation check can fail open');
+    assert.match(job.slice(fix), /CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"/);
+  });
+  // A job that times out is cancelled and its !cancelled() bundle step never runs; a
+  // step that times out fails, and the bundle step still hands its commits on.
+  await check(`${dir}/claude-review-fix.yml fix step times out before the job does`, () => {
+    const fixLoop = fs.readFileSync(path.join(ROOT, dir, 'claude-review-fix.yml'), 'utf8');
+    const job = fixLoop.slice(fixLoop.indexOf('\n  fix:\n'), fixLoop.indexOf('\n  publish:\n'));
+    const jobTimeout = Number(job.match(/^ {4}timeout-minutes: (\d+)$/m)?.[1]);
+    const stepTimeout = Number(job.match(/- name: Fix review findings\n\s+id: fix\n\s+timeout-minutes: (\d+)/)?.[1]);
+    assert.ok(jobTimeout > 0 && stepTimeout > 0, `job ${jobTimeout}, step ${stepTimeout}`);
+    assert.ok(stepTimeout + 10 <= jobTimeout, `fix step ${stepTimeout} min leaves no room under the job's ${jobTimeout}`);
+  });
+  // The PR controls the checkout: a tracked .review-summary symlink must not redirect
+  // the summary's input files.
+  await check(`${dir}/claude-review-fix.yml summary inputs cannot be redirected by a PR symlink`, () => {
+    const T = fs.mkdtempSync(path.join(os.tmpdir(), 'summary-inputs-'));
+    try {
+      const script = path.join(T, 'step.sh');
+      fs.writeFileSync(script, block(path.join(ROOT, dir, 'claude-review-fix.yml'), 'rounds', 'run'));
+      const W = path.join(T, 'work');
+      const gitEnv = { GIT_CONFIG_GLOBAL: path.join(T, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1' };
+      sh(T, `git config --global user.name t && git config --global user.email t@t && git config --global init.defaultBranch main
+        mkdir outside work && cd work && git init -q && echo a > a.ts && git add -A && git commit -qm base
+        git update-ref refs/remotes/origin/main HEAD
+        echo b > a.ts && ln -s ../outside .review-summary && git add -A && git commit -qm "pr change"`, gitEnv);
+      const out = path.join(T, 'out');
+      fs.writeFileSync(out, '');
+      const r = spawnSync('bash', [script], { cwd: W, encoding: 'utf8', env: { ...process.env, ...gitEnv, BASE_REF: 'main', GITHUB_OUTPUT: out } });
+      assert.equal(r.status, 0, r.stderr);
+      assert.deepEqual(fs.readdirSync(path.join(T, 'outside')), [], 'the step wrote through the PR symlink');
+      assert.ok(!fs.lstatSync(path.join(W, '.review-summary')).isSymbolicLink(), '.review-summary is still a symlink');
+      assert.match(fs.readFileSync(path.join(W, '.review-summary', 'pr.diff'), 'utf8'), /^\+b$/m);
+      assert.match(fs.readFileSync(path.join(W, '.review-summary', 'files.txt'), 'utf8'), /^M\ta\.ts$/m);
+    } finally {
+      fs.rmSync(T, { recursive: true, force: true });
+    }
   });
 }
 
@@ -819,6 +906,8 @@ for (const dir of COPIES) {
         if (at >= 0) {
           assert.match(words[at + 1], /^CI review procedure/, 'prompt start');
           assert.match(words[at + 1], /put a severity label only on a finding that is still open\.$/, 'the prompt was cut short');
+          // A diff GitHub refuses (300+ files) must not end in "No issues found / PASS".
+          assert.match(words[at + 1], /If gh pr diff fails \([^)]*\), say so and end with Verdict: FAIL/, 'no FAIL for an unreadable diff');
           assert.equal(words.length, at + 2, `arguments after the prompt: ${words.slice(at + 2).join(' ')}`);
         }
       }
@@ -859,7 +948,7 @@ const recheckCases = {
   'closed → no push': { pr: { state: 'closed', merged: false, head: { sha: SHA } }, expect: { ok: 'false', reason: /closed/ } },
 };
 const stopCases = {
-  'round changed nothing': { env: { CHANGED: 'false', FIX_OUTCOME: 'success' }, expect: /Round 2 changed nothing \(fix agent: success; its notes are in the job log, https:/ },
+  'round changed nothing': { env: { CHANGED: 'false', FIX_OUTCOME: 'success' }, expect: /Round 2 changed nothing \(fix agent: success; its notes are in the fix job's "Bundle the fix commits" log, https:/ },
   'agent did not finish and changed nothing': { env: { CHANGED: 'false', FIX_OUTCOME: 'failure' }, expect: /changed nothing: the fix agent did not finish \(failure, https:/ },
   'fix job failed before handing anything on': { env: { CHANGED: '', FIX_RESULT: 'failure' }, expect: /ended before its fixes were handed on \(fix job: failure/ },
   'PR changed during the round': { env: { CHANGED: 'true', OK: 'false', REASON: 'the PR is merged' }, expect: /was not pushed: the PR is merged/ },

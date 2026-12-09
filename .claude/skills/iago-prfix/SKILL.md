@@ -94,7 +94,8 @@ The review-fix loop handles everything after:
 The reviewer is read-only: it runs no PR code (no installs, tests, scripts or repo
 hooks), reads the changed files and the PR's CI results, reads comments only from
 write-access users, and has no tools to edit files, commit, open issues or edit the
-PR. Fork PRs, and PRs whose author is a bot or lacks write access, get no fix rounds;
+PR. Fork PRs, and PRs whose author is a bot or lacks write access, are not reviewed or
+fixed in CI (review those by hand);
 a round that changes nothing ends the loop. The fix loop never changes `CLAUDE.md`,
 `.claude/`, `AGENTS.md`, `.mcp.json`, `.husky/` (the action swaps in the base branch's
 copies), `.npmrc`, `bunfig.toml` or `.github/workflows/`, in any letter case; the fix

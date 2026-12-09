@@ -198,7 +198,8 @@ jobs:
             // `(Moderado)` español) y además el encabezado de la sección.
             // English labels too: "(Important)", "### Important findings". A hyphen counts
             // only as a separator ("Critical - x"), not inside "critical-path".
-            const SEVERIDAD = /\b(critical|important|minor)\s*(?:[—:#\d(]|-\s)|\((cr[ií]tico|importante|moderado|menor|trivial|critical|important|minor)\b|^#{1,6}\s*(critical|important|minor)\b/im;
+            // [ \t]*, not \s*: a label never spans a line break ("…critical\n## Verdict").
+            const SEVERIDAD = /\b(critical|important|minor)[ \t]*(?:[—:#\d(]|-[ \t])|\((cr[ií]tico|importante|moderado|menor|trivial|critical|important|minor)\b|^#{1,6}[ \t]*(critical|important|minor)\b/im;
             const SECCION_HALLAZGOS = /^#{1,6}\s*(hallazgos|findings)\b/im;
             // Bold labels (**Important**) and bracket tags ([critical]) too: the CI review
             // rules ask for **Critical**/**Important**/**Minor**, which SEVERIDAD misses
@@ -255,10 +256,11 @@ jobs:
               verdict = readVerdict(text) ?? 'unknown';
             }
             // Without a verdict: a clean phrase, or a fully ticked checklist, with no finding.
-            // An unreadable verdict ("Verdict: conditional") gets only the clean phrase.
+            // An unreadable verdict ("Verdict: conditional", "PASS only after …") is never
+            // clean: a clean phrase elsewhere ("no issues in the tests") cannot outvote it.
+            // The round that follows changes nothing and stops with a notice.
             const isClean = verdict === 'pass' ? !hasLabel
-              : verdict === 'fail' || verdict === 'pass_with_concerns' ? false
-              : verdict === 'unknown' ? hasCleanSignal
+              : verdict === 'fail' || verdict === 'pass_with_concerns' || verdict === 'unknown' ? false
               : hasCleanSignal || allChecked;
             core.info(`Verdict: ${verdict ?? 'none'}; severity label: ${hasLabel}; clean: ${isClean}`);
 
@@ -375,6 +377,27 @@ jobs:
           elif [ -f pnpm-lock.yaml ] || [ -f yarn.lock ]; then echo "::notice::pnpm or yarn lockfile: dependencies not installed"
           else npm install --ignore-scripts --no-audit --no-fund --package-lock=false; fi
 
+      # CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 (the fix step) scrubs tokens from the environment
+      # of the commands the agent runs, but only bubblewrap keeps those commands, the PR's
+      # own tests among them, from reading the agent's process (and CLAUDE_CODE_OAUTH_TOKEN
+      # with it) through /proc. The action installs bubblewrap only when
+      # allowed_non_write_users is set, so this job installs it itself, as the action's
+      # action.yml does, and fails before the agent starts if a command cannot get its own
+      # PID namespace.
+      - name: Isolate the fix agent's commands
+        run: |
+          set -euo pipefail
+          for i in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends bubblewrap socat && break
+            echo "apt-get attempt $i failed, retrying..."
+            sleep 5
+          done
+          # Ubuntu 24.04+ restricts unprivileged user namespaces through AppArmor.
+          if [ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          bwrap --dev-bind / / --unshare-pid --proc /proc /bin/sh -c 'test "$$" -le 5'
+
       # The agent edits and commits; it is denied push, comment, issue, PR-edit and API
       # tools (--disallowedTools). Its Bash is limited to git, `gh pr diff` and the
       # repo's own check commands, and it cannot read PR comments (no `gh pr view`): the
@@ -386,9 +409,14 @@ jobs:
       # CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 (claude-code-action docs/security.md): the
       # commands the agent runs, which include the PR's own tests, get an environment
       # scrubbed of the Anthropic token and the GitHub tokens, and run in their own PID
-      # namespace, so PR code cannot read CLAUDE_CODE_OAUTH_TOKEN.
+      # namespace (bubblewrap, checked by the step above), so PR code cannot read
+      # CLAUDE_CODE_OAUTH_TOKEN.
+      # timeout-minutes 45, under the job's 60: a step that times out fails, and the
+      # bundle step still hands its commits on; a job that times out is cancelled, and
+      # !cancelled() steps do not run.
       - name: Fix review findings
         id: fix
+        timeout-minutes: 45
         uses: anthropics/claude-code-action@v1
         env:
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
@@ -424,7 +452,8 @@ jobs:
             - Verify each fix before moving on
             - Same finding from previous round → different approach
             - 2 failed attempts on one finding → leave it, and name it with the reason in your commit message
-              body (a second -m "Not fixed: …"); the workflow keeps that body in the round's commit
+              body (a second -m "Not fixed: …"); the workflow keeps that body in the round's commit.
+              If you change nothing at all, still record why in an empty commit (--allow-empty).
             - No @claude tags — later step handles re-tag
             - Must commit even if changes small
             - Never edit, stage or commit CLAUDE.md, CLAUDE.local.md, AGENTS.md, .claude/, .claude-pr/,
@@ -470,8 +499,10 @@ jobs:
           : "${BASE_SHA:?}" "${ROUND:?}" "${BUNDLE:?}"
           PROTECTED=(CLAUDE.md CLAUDE.local.md AGENTS.md .claude .claude-pr .mcp.json .claude.json .gitmodules .ripgreprc .husky .npmrc bunfig.toml .github/workflows)
           SPECS=(); for p in "${PROTECTED[@]}"; do SPECS+=(":(icase)$p"); done
-          # The agent's commit messages, bodies included (findings it could not fix).
+          # The agent's commit messages, bodies included (findings it could not fix). Also
+          # printed here, so the notes of a round that changes nothing stay in the log.
           AGENT_COMMITS=$(git log --format='- %s%n%b' "$BASE_SHA..HEAD" || true)
+          printf 'Fix agent commits:\n%s\n' "${AGENT_COMMITS:-(none)}"
           git add -u
           git reset -q --soft "$BASE_SHA"
           # Every protected path the round changed, in any letter case, goes back to the
@@ -637,7 +668,7 @@ jobs:
           script: |
             const e = process.env;
             const why = e.CHANGED === 'false' && e.FIX_OUTCOME === 'success'
-              ? `changed nothing (fix agent: success; its notes are in the job log, ${e.RUN_URL}). The remaining findings need a person`
+              ? `changed nothing (fix agent: success; its notes are in the fix job's "Bundle the fix commits" log, ${e.RUN_URL}). The remaining findings need a person`
               : e.CHANGED === 'false' ? `changed nothing: the fix agent did not finish (${e.FIX_OUTCOME || 'unknown'}, ${e.RUN_URL})`
               : e.CHANGED !== 'true' ? `ended before its fixes were handed on (fix job: ${e.FIX_RESULT}, ${e.RUN_URL})`
               : e.OK === 'false' ? `was not pushed: ${e.REASON}`
@@ -652,9 +683,10 @@ jobs:
 
   # ─── Clean PR: post summary for human review ─────────────────────
   # When all findings are resolved, ask Claude to summarise the PR and what the fix
-  # rounds changed. Its inputs are trusted only: the review the check job bound (by
+  # rounds changed. Its inputs are bounded: the review the check job bound (by
   # claude[bot], on this PR, finished by this cycle's run), the loop's own round commits
-  # (collected below, no agent involved) and the PR's diff and files. It never reads
+  # (collected below by a plain step; their bodies carry the fix agent's notes) and the
+  # PR's diff and files, all of which the prompt treats as data. It never reads
   # the PR's comments, which anyone can write, so no comment can steer it into posting
   # something; --setting-sources user keeps the checkout's hooks and settings out (the
   # review job explains why).
@@ -663,10 +695,12 @@ jobs:
     if: needs.check.outputs.clean == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # GITHUB_TOKEN only checks out: the agent posts with the Claude App token the action
+    # mints (id-token: write), as in the review job.
     permissions:
       contents: read
-      pull-requests: write
-      issues: write
+      pull-requests: read
+      issues: read
       id-token: write
     steps:
       - uses: actions/checkout@v4
@@ -685,7 +719,10 @@ jobs:
           BASE_REF: ${{ needs.check.outputs.base_ref }}
         run: |
           set -euo pipefail
-          mkdir -p .review-summary
+          # The PR may track .review-summary as a symlink: remove it (rm does not follow a
+          # link) and make a fresh directory, so the writes below land only in it.
+          rm -rf -- .review-summary
+          mkdir .review-summary
           git diff "origin/${BASE_REF}...HEAD" > .review-summary/pr.diff
           git diff --name-status "origin/${BASE_REF}...HEAD" > .review-summary/files.txt
           D="EOF_$(openssl rand -hex 12)"
@@ -707,7 +744,7 @@ jobs:
             --max-turns 25
             --permission-mode default
             --setting-sources user
-            --allowedTools "Read,Glob,Grep,Bash(gh pr comment:*)"
+            --allowedTools "Read,Glob,Grep,Bash(gh pr comment ${{ github.event.issue.number }}:*)"
             --disallowedTools "Edit,MultiEdit,Write,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh issue:*),Bash(gh pr edit:*),Bash(gh api:*),Bash(git log:*),Bash(git diff:*),Bash(git show:*)"
           prompt: |
             The review-fix loop has completed: the latest review below found nothing left to fix in

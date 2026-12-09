@@ -35,12 +35,19 @@ How the loop behaves (since the 2026-12 port of sentria#626):
   `node-pty`) fails to load there; the fix agent says so instead of "fixing" it.
 - Only same-repository PRs are reviewed or fixed. A fork PR is skipped before
   anything is checked out: the job would run the fork's code next to secrets. A PR
-  whose author is a bot or lacks write access is reviewed but gets no fix rounds
-  (stop comment): for such a PR the action swaps `.npmrc`, `bunfig.toml` and
-  `package.json`'s command fields for the base branch's copies, and a round would
-  commit that swap.
+  whose author is a bot or lacks write access is neither reviewed (a notice in the
+  Actions log) nor fixed (a stop comment): its title and body reach the reviewer
+  unfiltered, anyone can open a PR from an existing branch of a public repository,
+  and for such a PR the action swaps `.npmrc`, `bunfig.toml` and `package.json`'s
+  command fields for the base branch's copies, which a round would commit.
 - The fix agent runs with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`: the commands it runs,
   the PR's tests among them, get no Anthropic or GitHub token in their environment.
+  Only bubblewrap keeps them from reading the agent's own process through `/proc`,
+  and the action installs it only when `allowed_non_write_users` is set, so the fix
+  job installs it, lifts Ubuntu's AppArmor limit on user namespaces, and fails before
+  the agent starts unless a command gets its own PID namespace. The fix step times out
+  at 45 minutes, under the job's 60: a timed-out step still hands its commits on, a
+  timed-out job (cancelled) would not.
 - The fix agent (`claude-review-fix.yml`) commits and is denied push tools. It runs
   with the fix job's own `GITHUB_TOKEN`, not the Claude App token. The action writes
   that token into the checkout's origin URL, where the PR's code can read it, so it
@@ -77,9 +84,12 @@ How the loop behaves (since the 2026-12 port of sentria#626):
   Claude starts or the signal cannot be posted (an expired `GH_PAT`, for example).
 - A review is clean only when its last readable `Verdict:` line says PASS and no
   Critical, Important or Minor label is left in it (bold, colon, parenthesised or
-  as a heading); PASS_WITH_CONCERNS and FAIL start a round. A review without a
-  verdict line is clean only on an explicit clean phrase ("No issues found") or a
-  fully ticked checklist, with no finding.
+  as a heading); PASS_WITH_CONCERNS and FAIL start a round. PASS must be the whole
+  verdict: "PASS only after X is fixed" is unreadable, and an unreadable last verdict
+  is never clean. A review without a verdict line is clean only on an explicit clean
+  phrase ("No issues found") or a fully ticked checklist, with no finding. A reviewer
+  that cannot read the diff (GitHub refuses `gh pr diff` past 300 files) ends with
+  FAIL.
 - Comment triggers need an author with write access: admin, maintain or write in
   the repository's collaborator permissions (OWNER / MEMBER / COLLABORATOR is only
   a pre-filter, since it includes read-only collaborators). That holds for the
@@ -327,7 +337,7 @@ permissions: {}
 check:   { contents: read, pull-requests: read, issues: write }        # stop comments
 fix:     { contents: read, pull-requests: read, issues: read }         # agent runs on this GITHUB_TOKEN; PR code can read it
 publish: { contents: read, pull-requests: read, issues: write }        # pushes and re-tags with GH_PAT
-summary: { contents: read, pull-requests: write, issues: write, id-token: write }
+summary: { contents: read, pull-requests: read, issues: read, id-token: write }    # posts with the App token
 ```
 
 ### Review works but fix loop never starts
@@ -363,8 +373,8 @@ cancel hands nothing on, pushes nothing and posts no stop comment.
 ### A finding in CLAUDE.md, .claude/ or .github/workflows/ is never fixed
 
 By design. The action swaps the config paths for the base branch's copies, the
-loop never edits workflow files, and the push step resets all of them to the
-PR's own state, so the fix agent names them in the round's commit message instead (or,
+loop never edits workflow files, and the fix job's bundle step resets all of them to
+the PR's own state (the push step refuses a round that still changes one), so the fix agent names them in the round's commit message instead (or,
 when the round changes nothing, the stop comment links the run, where its notes are). Fix
 them locally and tag again (`/iago-prfix`).
 

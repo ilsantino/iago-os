@@ -51,6 +51,8 @@ jobs:
       #   read-only collaborators through.
       # - the PR is not from a fork. Who commented says nothing about who wrote the code,
       #   and the action refuses fork PRs only inside its own step.
+      # - the PR's author is a person with write access: the PR's title and body reach the
+      #   reviewer unfiltered.
       # It also lists who may speak to the reviewer: the PR's commenters and reviewers
       # with write access, plus claude[bot] (earlier reviews). Everyone else's comments
       # are left out of the reviewer's prompt (include_comments_by_actor below).
@@ -86,6 +88,17 @@ jobs:
             const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: n });
             if (pr.head.repo?.full_name !== `${owner}/${repo}`) {
               core.notice(`PR #${n} comes from ${pr.head.repo?.full_name ?? 'a deleted fork'}: fork PRs are not reviewed in CI.`);
+              core.setOutput('skip', 'true');
+              return;
+            }
+            // The PR's title and body reach the reviewer whoever wrote them, and anyone can
+            // open a PR from an existing branch of a public repository. The reviewer holds
+            // the App token (the action puts it on origin), so a PR by a bot (a Dependabot
+            // body quotes upstream release notes) or by someone without write access is
+            // not reviewed here.
+            const author = pr.user;
+            if (!author || author.type === 'Bot' || author.login.endsWith('[bot]') || !(await canWrite(author.login))) {
+              core.notice(`PR #${n} is by ${author?.login ?? 'a deleted account'}, a bot or an author without write access: not reviewed in CI. Review it by hand.`);
               core.setOutput('skip', 'true');
               return;
             }
@@ -172,7 +185,7 @@ jobs:
             --setting-sources user
             --allowedTools "Read,Glob,Grep,Bash(git rev-parse HEAD),Bash(gh pr diff:*)"
             --disallowedTools "Edit,MultiEdit,Write,NotebookEdit,Bash(git commit:*),Bash(git push:*),Bash(git add:*),Bash(git log:*),Bash(git diff:*),Bash(git show:*),Bash(gh issue:*),Bash(gh pr edit:*),Bash(gh pr create:*),Bash(gh pr merge:*),Bash(gh api:*),mcp__github_file_ops__commit_files,mcp__github_file_ops__delete_files"
-            --append-system-prompt 'CI review procedure for this repository. The review job is read-only: no file edits, commits, pushes, issues, PR title or body edits, or gh api calls. Findings go only in your review comment; the review-fix loop applies them. 0. Read CLAUDE.md, AGENTS.md (if present) and .claude/rules/*.md: the base branch copies, with the conventions and review rules of the repository (they are not loaded for you). 1. List the changed files with gh pr diff --name-only, read the diff with gh pr diff, and read every changed file in full, not only the diff hunks. The action replaced .claude/, CLAUDE.md, AGENTS.md, .mcp.json and .husky/ with the base branch copies before you started: read the PR version of those files under .claude-pr/ (for example .claude-pr/CLAUDE.md). 2. Run no code from the PR (no scripts, tests or installs: this job holds a write-capable token). Read the results of the CI checks for this commit (git rev-parse HEAD) with the CI status tools; a repository without CI gets a review without check results, say so once. If CI has not finished, check again; if it is still running when you are done, name the checks you could not verify, without a severity label (that alone is not a finding). A failing check is a finding. Name the checks you read. 3. Report only actionable findings, each labelled Critical, Important or Minor with file and line, then end with one verdict line, exactly Verdict: PASS, Verdict: PASS_WITH_CONCERNS or Verdict: FAIL (the review-fix loop reads the last such line). If there is nothing to report, say No issues found. On a re-review, report only findings still unresolved and new ones: do not list resolved findings, and put a severity label only on a finding that is still open.'
+            --append-system-prompt 'CI review procedure for this repository. The review job is read-only: no file edits, commits, pushes, issues, PR title or body edits, or gh api calls. Findings go only in your review comment; the review-fix loop applies them. 0. Read CLAUDE.md, AGENTS.md (if present) and .claude/rules/*.md: the base branch copies, with the conventions and review rules of the repository (they are not loaded for you). 1. List the changed files with gh pr diff --name-only, read the diff with gh pr diff, and read every changed file in full, not only the diff hunks. If gh pr diff fails (GitHub refuses diffs over 300 files or past its size limit), say so and end with Verdict: FAIL: a review that could not read the diff is never a pass. The action replaced .claude/, CLAUDE.md, AGENTS.md, .mcp.json and .husky/ with the base branch copies before you started: read the PR version of those files under .claude-pr/ (for example .claude-pr/CLAUDE.md). 2. Run no code from the PR (no scripts, tests or installs: this job holds a write-capable token). Read the results of the CI checks for this commit (git rev-parse HEAD) with the CI status tools; a repository without CI gets a review without check results, say so once. If CI has not finished, check again; if it is still running when you are done, name the checks you could not verify, without a severity label (that alone is not a finding). A failing check is a finding. Name the checks you read. 3. Report only actionable findings, each labelled Critical, Important or Minor with file and line, then end with one verdict line, exactly Verdict: PASS, Verdict: PASS_WITH_CONCERNS or Verdict: FAIL (the review-fix loop reads the last such line). If there is nothing to report, say No issues found. On a re-review, report only findings still unresolved and new ones: do not list resolved findings, and put a severity label only on a finding that is still open.'
 
       # The commit Claude reviewed: tag mode checks out the PR head as it is when the
       # action starts, which can be newer than the checkout above. The signal carries it,
