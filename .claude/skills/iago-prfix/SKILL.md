@@ -97,8 +97,9 @@ write-access users, and has no tools to edit files, commit, open issues or edit 
 PR. Fork PRs, and PRs whose author is a bot or lacks write access, get no fix rounds;
 a round that changes nothing ends the loop. The fix loop never changes `CLAUDE.md`,
 `.claude/`, `AGENTS.md`, `.mcp.json`, `.husky/` (the action swaps in the base branch's
-copies), `.npmrc`, `bunfig.toml` or `.github/workflows/`, in any letter case; findings
-there come back as a PR comment — fix them locally, then `/iago-prfix` again.
+copies), `.npmrc`, `bunfig.toml` or `.github/workflows/`, in any letter case; the fix
+agent names findings there in the round's commit message (or, when the round changes
+nothing, the stop comment links the run) — fix them locally, then `/iago-prfix` again.
 
 ### 4. Report
 

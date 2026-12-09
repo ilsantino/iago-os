@@ -308,6 +308,11 @@ const roundCases = {
     comments: reviewed(`${checklist}Minor - none of the handlers validate input`), expect: NOT_CLEAN },
   'Spanish finding without a verdict → not clean': {
     comments: reviewed('Sin hallazgos críticos.\n- src/a.ts (Moderado): falta validar'), expect: NOT_CLEAN },
+  'conditional PASS ("PASS only after …") → not clean': {
+    comments: reviewed('Data loss on save in c.ts:9.\n\nVerdict: PASS only after the data loss is fixed'), expect: NOT_CLEAN },
+  'conditional PASS with a ticked checklist → not clean': {
+    comments: reviewed(`${checklist}**Verdict:** PASS once c.ts:9 stops dropping rows`), expect: NOT_CLEAN },
+  'PASS with trailing punctuation and emoji → clean': { comments: reviewed('No issues found.\n\n**Verdict:** **PASS** ✅.'), expect: CLEAN },
   'unreadable verdict with a ticked checklist → not clean': {
     comments: reviewed(`${checklist}Verdict: conditional`), expect: NOT_CLEAN },
   'quoted PASS, then an unreadable last verdict → not clean': {
@@ -474,6 +479,7 @@ function roundScenario(files, agent, { bundleEnv = {}, beforePush = '', makeBund
       mainHead: git('rev-parse', 'main').stdout.trim(),
       commits: git('rev-list', '--count', `${baseSha}..feat/x`).stdout.trim(),
       touched: git('log', '--format=', '--name-only', `${baseSha}..feat/x`).stdout,
+      message: git('log', '-1', '--format=%B', 'feat/x').stdout,
       files: Object.fromEntries(['src/a.ts', 'src/b.ts', 'src/new.ts', 'build.log', 'dist/x.js', 'CLAUDE.md', '.claude/skills/x.md',
         '.claude/skills/new.md', '.github/workflows/claude.yml', '.github/workflows/evil.yml'].map(p => [p, show(p)])),
     };
@@ -525,6 +531,17 @@ for (const dir of COPIES) {
     assert.ok(!/^\.claude-pr\//m.test(r.tree), '.claude-pr/ was committed');
     assert.equal(r.commits, '1', 'the round is not one commit');
     assert.doesNotMatch(r.touched, /^(CLAUDE\.md|\.claude\/|\.github\/workflows\/)/m, 'a pushed commit touches a protected path');
+  });
+
+  // The fix agent has no comment tool: what it could not fix goes in its commit body,
+  // which the round's squashed commit keeps.
+  await check(`${label}: the agent's commit body (findings not fixed) reaches the pushed commit`, () => {
+    const r = roundScenario(files, `${ACTION_RESTORE}
+      echo a-fixed > src/a.ts; git add src/a.ts
+      git commit -q -m "fix: review findings (round 1)" -m "Not fixed: c.ts:9 needs a schema change in .claude/"`);
+    assert.equal(r.pushRes?.status, 0, r.pushRes?.stderr ?? r.bundleRes.stderr);
+    assert.match(r.message, /^fix: review findings \(round 1\)\n/);
+    assert.match(r.message, /Not fixed: c\.ts:9 needs a schema change in \.claude\//, r.message);
   });
 
   await check(`${label}: untracked output stays out, added files go in`, () => {
@@ -723,11 +740,93 @@ for (const dir of COPIES) {
       assert.match(args[1], /^\s+--setting-sources user$/m, `${name}: no --setting-sources user`);
     }
     const summaryTools = summaryJob.match(/--allowedTools "([^"]*)"/)[1].split(',');
-    assert.deepEqual(summaryTools.filter(t => !/^(Read|Glob|Grep|Bash\(gh pr (diff|comment):\*\))$/.test(t)), [],
-      'summary tools beyond read, gh pr diff and gh pr comment (no gh pr view: it reads unfiltered comments)');
+    assert.deepEqual(summaryTools.filter(t => !/^(Read|Glob|Grep|Bash\(gh pr comment:\*\))$/.test(t)), [],
+      'summary tools beyond read and gh pr comment (no gh pr view: it reads unfiltered comments; no gh pr diff: it reads the live head)');
     assert.doesNotMatch(summaryJob, /--comments/, 'the summary reads the PR comments');
     assert.match(summaryJob, /\$\{\{ needs\.check\.outputs\.review \}\}/, 'the summary does not get the bound review');
   });
+  // A push while the summary runs must not change what it describes: its diff is taken
+  // from the reviewed commit, and the comment names that commit.
+  await check(`${dir}/claude-review-fix.yml summary is pinned to the reviewed commit`, () => {
+    const fixLoop = fs.readFileSync(path.join(ROOT, dir, 'claude-review-fix.yml'), 'utf8');
+    const summaryJob = fixLoop.slice(fixLoop.indexOf('\n  summary:\n'));
+    assert.match(summaryJob, /ref: \$\{\{ needs\.check\.outputs\.sha \}\}/, 'the summary job does not check out the reviewed commit');
+    assert.match(summaryJob, /git diff "origin\/\$\{BASE_REF\}\.\.\.HEAD" > \.review-summary\/pr\.diff/, 'no pinned diff for the summary');
+    const denied = summaryJob.match(/--disallowedTools "([^"]*)"/)[1].split(',');
+    assert.ok(denied.includes('Bash(gh pr diff:*)'), 'gh pr diff (the live head) is not denied to the summary');
+    assert.match(summaryJob, /\*\*Reviewed commit:\*\* `\$\{\{ needs\.check\.outputs\.sha \}\}`/, 'the summary comment does not name the reviewed commit');
+    assert.match(summaryJob, /All findings resolved in commit `\$\{\{ needs\.check\.outputs\.sha \}\}`/, 'the verdict line does not name the reviewed commit');
+  });
+  // The action writes the fix job's token into the checkout's origin URL, where the PR's
+  // tests can read it: that token must not write anything.
+  await check(`${dir}/claude-review-fix.yml fix job token is read-only`, () => {
+    const fixLoop = fs.readFileSync(path.join(ROOT, dir, 'claude-review-fix.yml'), 'utf8');
+    const job = fixLoop.slice(fixLoop.indexOf('\n  fix:\n'), fixLoop.indexOf('\n  publish:\n'));
+    const perms = job.match(/\n    permissions:\n((?: {6}.*\n)+)/);
+    assert.ok(perms, 'fix job permissions not found');
+    assert.doesNotMatch(perms[1], /: write/, `fix job permissions: ${perms[1].trim()}`);
+    const tools = job.match(/--allowedTools "([^"]*)"/)[1].split(',');
+    assert.ok(!tools.includes('Bash(gh pr comment:*)'), 'the fix agent may still comment');
+    assert.ok(job.match(/--disallowedTools "([^"]*)"/)[1].split(',').includes('Bash(gh pr comment:*)'), 'gh pr comment not denied');
+    assert.doesNotMatch(job, /PR comment \(`gh pr comment`\)|in one PR comment/, 'the fix prompt still asks for a PR comment');
+  });
+}
+
+// claude_args goes through the action's shell-style parser (shell-quote). A stray
+// quote inside a single-quoted --append-system-prompt ("repo's") ends the prompt early
+// and turns the rest of the text into CLI arguments.
+const shellWords = s => {
+  const out = [];
+  let cur = null;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === "'") {
+      const j = s.indexOf("'", i + 1);
+      if (j < 0) throw new Error(`unterminated ' at ${i}: …${s.slice(i, i + 40)}`);
+      cur = (cur ?? '') + s.slice(i + 1, j);
+      i = j;
+    } else if (c === '"') {
+      let j = i + 1;
+      let v = '';
+      for (; j < s.length && s[j] !== '"'; j++) v += s[j] === '\\' ? s[++j] : s[j];
+      if (j >= s.length) throw new Error(`unterminated " at ${i}`);
+      cur = (cur ?? '') + v;
+      i = j;
+    } else if (/\s/.test(c)) {
+      if (cur !== null) out.push(cur);
+      cur = null;
+    } else cur = (cur ?? '') + (c === '\\' ? s[++i] : c);
+  }
+  if (cur !== null) out.push(cur);
+  return out;
+};
+await check('shellWords self-test: an apostrophe inside single quotes splits the prompt', () => {
+  const words = shellWords("--append-system-prompt 'read the repo's rules, then gh pr diff --name-only, and the PR's files'");
+  assert.ok(words.includes('--name-only,'), words.join(' | '));
+});
+const KNOWN_FLAGS = new Set(['--model', '--max-turns', '--permission-mode', '--setting-sources', '--allowedTools', '--disallowedTools', '--append-system-prompt']);
+for (const dir of COPIES) {
+  for (const name of ['claude.yml', 'claude-review-fix.yml']) {
+    const text = fs.readFileSync(path.join(ROOT, dir, name), 'utf8');
+    const blocks = [...text.matchAll(/claude_args: \|\n((?: {12}.*\n)+)/g)].map(m => m[1]);
+    await check(`${dir}/${name} claude_args parse into known flags only`, () => {
+      assert.ok(blocks.length > 0, 'no claude_args');
+      for (const b of blocks) {
+        const words = shellWords(b);
+        const unknown = words.filter((w, i) => w.startsWith('--') && !KNOWN_FLAGS.has(w) && !KNOWN_FLAGS.has(words[i - 1]));
+        assert.deepEqual(unknown, [], `stray arguments: ${unknown.join(' ')}`);
+        const at = words.indexOf('--append-system-prompt');
+        if (at >= 0) {
+          assert.match(words[at + 1], /^CI review procedure/, 'prompt start');
+          assert.match(words[at + 1], /put a severity label only on a finding that is still open\.$/, 'the prompt was cut short');
+          assert.equal(words.length, at + 2, `arguments after the prompt: ${words.slice(at + 2).join(' ')}`);
+        }
+      }
+    });
+  }
+}
+
+for (const dir of COPIES) {
   // A cancelled run hands nothing on and pushes nothing.
   await check(`${dir}/claude-review-fix.yml bundle, upload, publish and stop do not run on cancel`, () => {
     const text = fs.readFileSync(path.join(ROOT, dir, 'claude-review-fix.yml'), 'utf8');
@@ -760,7 +859,7 @@ const recheckCases = {
   'closed → no push': { pr: { state: 'closed', merged: false, head: { sha: SHA } }, expect: { ok: 'false', reason: /closed/ } },
 };
 const stopCases = {
-  'round changed nothing': { env: { CHANGED: 'false', FIX_OUTCOME: 'success' }, expect: /Round 2 changed nothing \(fix agent: success\)/ },
+  'round changed nothing': { env: { CHANGED: 'false', FIX_OUTCOME: 'success' }, expect: /Round 2 changed nothing \(fix agent: success; its notes are in the job log, https:/ },
   'agent did not finish and changed nothing': { env: { CHANGED: 'false', FIX_OUTCOME: 'failure' }, expect: /changed nothing: the fix agent did not finish \(failure, https:/ },
   'fix job failed before handing anything on': { env: { CHANGED: '', FIX_RESULT: 'failure' }, expect: /ended before its fixes were handed on \(fix job: failure/ },
   'PR changed during the round': { env: { CHANGED: 'true', OK: 'false', REASON: 'the PR is merged' }, expect: /was not pushed: the PR is merged/ },

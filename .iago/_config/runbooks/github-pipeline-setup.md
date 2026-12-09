@@ -12,8 +12,9 @@ How the loop behaves (since the 2026-12 port of sentria#626):
   reviewers with write access, plus `claude[bot]`. A drive-by comment never reaches
   the reviewer's prompt. Only PRs trigger it: `@claude` on an issue, or assigning
   Claude, starts nothing. The summary agent (clean review) gets the bound review,
-  the loop's round commits and the diff, never the PR's comments; all it can do is
-  post its summary comment.
+  the loop's round commits and the diff of the reviewed commit (taken in a step
+  before it starts, so a push meanwhile changes nothing), never the PR's comments;
+  all it can do is post its summary comment, which names the reviewed commit.
 - No agent that holds the Claude App token (reviewer, summary) loads anything from
   the checkout: `--setting-sources user` keeps out `.claude/settings.json` (whose
   hooks run `node .iago/hooks/*.mjs`, scripts the PR controls), project tool
@@ -41,13 +42,17 @@ How the loop behaves (since the 2026-12 port of sentria#626):
 - The fix agent runs with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`: the commands it runs,
   the PR's tests among them, get no Anthropic or GitHub token in their environment.
 - The fix agent (`claude-review-fix.yml`) commits and is denied push tools. It runs
-  with the fix job's own `GITHUB_TOKEN` (`contents: read`), not the Claude App
-  token, so even a push through code it runs fails. The workflow resets `CLAUDE.md`,
+  with the fix job's own `GITHUB_TOKEN`, not the Claude App token. The action writes
+  that token into the checkout's origin URL, where the PR's code can read it, so it
+  is read-only (`contents`, `pull-requests`, `issues: read`): no push, comment or PR
+  edit through it. The agent has no comment tool either. The workflow resets `CLAUDE.md`,
   `.claude/`, `AGENTS.md`, `.mcp.json`, `.husky/` (and the other config paths the
   action restores from the base branch), `.npmrc`, `bunfig.toml` and
   `.github/workflows/`, in any letter case, to the PR's own state, drops untracked
-  files, and squashes the round into one commit without the PR's commit hooks. Findings in protected paths come back as a PR comment for a
-  person.
+  files, and squashes the round into one commit without the PR's commit hooks. Findings it
+  could not fix, and findings in protected paths, are named in its commit message, which
+  the round's commit keeps; a round that changes nothing ends with a stop comment that
+  links the run.
 - `GH_PAT` never sits in a job that runs the PR's code: the signal comment, the
   push and the re-tag run in jobs of their own. The fix job hands its commit on as
   a git bundle; the publish job re-checks that the PR is open and still at the
@@ -320,7 +325,7 @@ permissions: {}
 
 # claude-review-fix.yml
 check:   { contents: read, pull-requests: read, issues: write }        # stop comments
-fix:     { contents: read, pull-requests: write, issues: write }       # agent runs on this GITHUB_TOKEN
+fix:     { contents: read, pull-requests: read, issues: read }         # agent runs on this GITHUB_TOKEN; PR code can read it
 publish: { contents: read, pull-requests: read, issues: write }        # pushes and re-tags with GH_PAT
 summary: { contents: read, pull-requests: write, issues: write, id-token: write }
 ```
@@ -359,7 +364,9 @@ cancel hands nothing on, pushes nothing and posts no stop comment.
 
 By design. The action swaps the config paths for the base branch's copies, the
 loop never edits workflow files, and the push step resets all of them to the
-PR's own state, so the fix agent answers with a PR comment instead. Fix them locally and tag again (`/iago-prfix`).
+PR's own state, so the fix agent names them in the round's commit message instead (or,
+when the round changes nothing, the stop comment links the run, where its notes are). Fix
+them locally and tag again (`/iago-prfix`).
 
 ### Workflows don't fire at all
 
@@ -372,7 +379,8 @@ author with write access (admin, maintain or write).
 
 The loop is capped at 5 rounds per @claude tag. If it's hitting max rounds repeatedly, the
 CI Review Rules in `CLAUDE.md` may be too strict or the findings are
-genuinely hard to auto-fix. Check the PR comments for the pattern.
+genuinely hard to auto-fix. Check the review comments and the round commits' messages for
+the pattern.
 
 ## Token Rotation
 
