@@ -92,7 +92,8 @@ How the loop behaves (since the 2026-12 port of sentria#626):
   Critical, Important or Minor label is left in it (bold, colon, parenthesised or
   as a heading); PASS_WITH_CONCERNS and FAIL start a round. A `> ` quote never
   counts (an earlier review's FAIL may be quoted); a verdict in a code block does,
-  so an example FAIL there costs a round, never a false pass. PASS must be the
+  so an example FAIL there costs a round, never a false pass, but at least one PASS
+  must stand outside a code block. PASS must be the
   whole verdict: "PASS only after X is fixed" is unreadable, and an unreadable
   verdict is never clean. Neither is a review without a verdict line, whatever else it says
   ("No issues found", a ticked checklist). A reviewer that cannot read the diff

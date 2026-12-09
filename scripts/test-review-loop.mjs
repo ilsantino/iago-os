@@ -325,6 +325,13 @@ const roundCases = {
     comments: reviewed('No issues found.\n\n~~~\nVerdict: FAIL\n~~~\n\nVerdict: PASS'), expect: NOT_CLEAN },
   'FAIL, then a later unquoted PASS → not clean': {
     comments: reviewed('Race on save in c.ts:9.\n\nVerdict: FAIL\n\nOn a second look:\n\nVerdict: PASS'), expect: NOT_CLEAN },
+  // A PASS inside a code block is an example: at least one PASS must stand outside.
+  'only PASS is an example in a code block → not clean': {
+    comments: reviewed('No issues found.\n\n```\nVerdict: PASS\n```'), expect: NOT_CLEAN },
+  'only PASS is in a code block opened inside a list item → not clean': {
+    comments: reviewed('No issues found.\n\n- ```\n  Verdict: PASS\n  ```'), expect: NOT_CLEAN },
+  'example PASS in a code block, own PASS after it → clean': {
+    comments: reviewed('No issues found.\n\n~~~\nVerdict: PASS\n~~~\n\nVerdict: PASS'), expect: CLEAN },
   'two PASS lines → clean': {
     comments: reviewed('No issues found.\n\nVerdict: PASS\n\n**Final verdict:** PASS'), expect: CLEAN },
   'verdict heading whose value is quoted → not clean': {

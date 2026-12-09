@@ -200,6 +200,9 @@ jobs:
             // quoted, and no quoted PASS can outvote this review's FAIL. Code blocks are
             // not skipped: a scanner that tracks them can be thrown off ("- ```" in a list)
             // and then hide the real FAIL, while an example FAIL in a block costs one round.
+            // But at least one PASS must stand outside a code block, so an example PASS is
+            // never the only one; if the block scanner is thrown off, that can only turn a
+            // pass into unknown or count an example PASS beside the review's own verdicts.
             // A line that cannot be read ("Verdict: conditional") is unknown. A verdict
             // line is the word followed by a separator or the end of the line: "Verdict:
             // FAIL", "**Verdict:** PASS", "### Final verdict — PASS", "Veredicto: PASS", or
@@ -221,16 +224,23 @@ jobs:
                 : null;
             };
             const QUOTED = /^[ \t*_#-]*>/;
+            const FENCE = /^[ \t]*(?:[-*+][ \t]+)?(```|~~~)/;
             const reviewLines = latestReviewRaw.split('\n');
             const verdicts = [];
+            let fence = null;
+            let ownPass = false;
             for (let i = 0; i < reviewLines.length; i++) {
+              const f = reviewLines[i].match(FENCE);
+              if (f) { fence = fence === null ? f[1] : fence === f[1] ? null : fence; continue; }
               const m = reviewLines[i].match(VERDICT);
               if (!m) continue;
               const next = /[a-z]/i.test(m[1]) ? m[1] : (reviewLines.slice(i + 1).find(l => l.trim()) ?? '');
-              verdicts.push(QUOTED.test(next) ? 'unknown' : readVerdict(next) ?? 'unknown');
+              const v = QUOTED.test(next) ? 'unknown' : readVerdict(next) ?? 'unknown';
+              verdicts.push(v);
+              if (v === 'pass' && fence === null) ownPass = true;
             }
             const verdict = verdicts.length === 0 ? null
-              : verdicts.find(v => v !== 'pass') ?? 'pass';
+              : verdicts.find(v => v !== 'pass') ?? (ownPass ? 'pass' : 'unknown');
             // No verdict line, or one that cannot be read ("Verdict: conditional", "PASS only
             // after …"), is never clean: the reviewer is told to end with one, so a review
             // without it did not finish, whatever it says elsewhere ("No issues found", a
