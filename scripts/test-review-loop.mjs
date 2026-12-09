@@ -316,8 +316,21 @@ const roundCases = {
     comments: reviewed('Race on save in c.ts:9.\n\nVerdict: FAIL\n\n- > > Verdict: PASS'), expect: NOT_CLEAN },
   'FAIL, then PASS inside a fenced block → not clean': {
     comments: reviewed('Race on save in c.ts:9.\n\nVerdict: FAIL\n\nThe rules ask for one of:\n```\nVerdict: PASS\n```'), expect: NOT_CLEAN },
-  'PASS after a closed fenced block → clean': {
-    comments: reviewed('No issues found.\n\n~~~\nVerdict: FAIL\n~~~\n\nVerdict: PASS'), expect: CLEAN },
+  // Every verdict line outside a "> " quote must read PASS, code blocks included: a
+  // scanner that skips code blocks can be thrown off by one ("- ```" in a list) and
+  // then hide the real FAIL. An example FAIL in a block costs one round, never a pass.
+  'FAIL after a fenced block opened inside a list item → not clean': {
+    comments: reviewed('Race on save in c.ts:9.\n\n- ```\n  Verdict: PASS\n  ```\n\nVerdict: FAIL'), expect: NOT_CLEAN },
+  'an example FAIL in a code block, then PASS → not clean': {
+    comments: reviewed('No issues found.\n\n~~~\nVerdict: FAIL\n~~~\n\nVerdict: PASS'), expect: NOT_CLEAN },
+  'FAIL, then a later unquoted PASS → not clean': {
+    comments: reviewed('Race on save in c.ts:9.\n\nVerdict: FAIL\n\nOn a second look:\n\nVerdict: PASS'), expect: NOT_CLEAN },
+  'two PASS lines → clean': {
+    comments: reviewed('No issues found.\n\nVerdict: PASS\n\n**Final verdict:** PASS'), expect: CLEAN },
+  'verdict heading whose value is quoted → not clean': {
+    comments: reviewed('No issues found.\n\n## Verdict\n\n> PASS'), expect: NOT_CLEAN },
+  'verdict heading whose value is a quoted list item → not clean': {
+    comments: reviewed('No issues found.\n\n## Verdict\n\n- > PASS'), expect: NOT_CLEAN },
   // The reviewer must end with a verdict line; a review without one is not clean.
   'no verdict, ticked checklist, unlabelled data loss → not clean': {
     comments: reviewed(`${checklist}Saving twice drops the first record in c.ts:9.`), expect: NOT_CLEAN },
@@ -898,7 +911,7 @@ for (const dir of COPIES) {
     const fixLoop = fs.readFileSync(path.join(ROOT, dir, 'claude-review-fix.yml'), 'utf8');
     const stepOf = name => fixLoop.slice(fixLoop.indexOf(`- name: ${name}`), fixLoop.indexOf('run: |', fixLoop.indexOf(`- name: ${name}`)));
     assert.match(stepOf('Bundle the fix commits'), /\n\s+FIX_OUTCOME: \$\{\{ steps\.fix\.outcome \}\}\n/);
-    assert.match(stepOf('Push fix commits'), /\n\s+DEFAULT_BRANCH: \$\{\{ github\.event\.repository\.default_branch \}\}\n/);
+    assert.match(stepOf('Push fix commits'), /\n\s+DEFAULT_BRANCH: \$\{\{ steps\.recheck\.outputs\.default_branch \}\}\n/);
   });
   // A job that times out is cancelled and its !cancelled() bundle step never runs; a
   // step that times out fails, and the bundle step still hands its commits on.
@@ -1020,7 +1033,14 @@ await check('PROTECTED lists are identical in every step of both copies', () => 
 
 // ─── claude-review-fix.yml: publish re-check and stop comment ─────────────
 const recheckCases = {
-  'open, still at the reviewed commit → push': { pr: { state: 'open', merged: false, head: { sha: SHA } }, expect: { ok: 'true', reason: '' } },
+  'open, still at the reviewed commit → push': {
+    pr: { state: 'open', merged: false, head: { sha: SHA, ref: 'feat/x' } }, expect: { ok: 'true', reason: '', default_branch: 'main' } },
+  // The event's default branch can be stale by push time: the re-check reads it again.
+  'head became the default branch during the round → no push': {
+    pr: { state: 'open', merged: false, head: { sha: SHA, ref: 'feat/x' } }, defaultBranch: 'feat/x',
+    expect: { ok: 'false', reason: /feat\/x is now the default branch/ } },
+  'default-branch lookup fails → the step fails, no push': {
+    pr: { state: 'open', merged: false, head: { sha: SHA, ref: 'feat/x' } }, repoError: true, throws: /Bad Gateway/ },
   'head moved during the round → no push': { pr: { state: 'open', merged: false, head: { sha: 'f'.repeat(40) } }, expect: { ok: 'false', reason: /moved to fffffff/ } },
   'merged → no push': { pr: { state: 'closed', merged: true, head: { sha: SHA } }, expect: { ok: 'false', reason: /merged/ } },
   'closed → no push': { pr: { state: 'closed', merged: false, head: { sha: SHA } }, expect: { ok: 'false', reason: /closed/ } },
@@ -1039,8 +1059,20 @@ for (const dir of COPIES) {
   for (const [name, c] of recheck ? Object.entries(recheckCases) : []) {
     await check(`${dir}/claude-review-fix.yml publish re-check: ${name}`, async () => {
       const core = fakeCore();
-      const github = { rest: { pulls: { get: async () => ({ data: c.pr }) } } };
-      await recheck(github, { repo: { owner: 'o', repo: 'r' }, issue: { number: 1 } }, core, { env: { BASE_SHA: SHA } });
+      const github = { rest: {
+        pulls: { get: async () => ({ data: c.pr }) },
+        repos: { get: async () => {
+          if (c.repoError) throw Object.assign(new Error('Bad Gateway'), { status: 502 });
+          return { data: { default_branch: c.defaultBranch ?? 'main' } };
+        } },
+      } };
+      const ctx = { repo: { owner: 'o', repo: 'r' }, issue: { number: 1 } };
+      if (c.throws) {
+        await assert.rejects(recheck(github, ctx, core, { env: { BASE_SHA: SHA } }), c.throws);
+        assert.notEqual(core.outputs.ok, 'true');
+        return;
+      }
+      await recheck(github, ctx, core, { env: { BASE_SHA: SHA } });
       for (const [k, v] of Object.entries(c.expect)) {
         if (v instanceof RegExp) assert.match(core.outputs[k], v);
         else assert.equal(core.outputs[k], v, `${k}: ${JSON.stringify(core.outputs)}`);
