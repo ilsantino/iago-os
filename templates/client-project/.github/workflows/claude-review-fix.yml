@@ -174,33 +174,13 @@ jobs:
             }
             const cycle = comments.slice(tagIndex + 1);
 
-            const cleanSignals = [
-              'no issues found', 'no issues', 'no findings',
-              'no concerns', 'nothing to flag', 'no actionable findings',
-              'all findings resolved', 'all findings addressed',
-              'all issues resolved', 'all issues addressed',
-              'all fixes verified', 'all fixes look correct',
-              'all changes look correct', 'everything is addressed',
-              'all items addressed', 'no remaining findings',
-              'no remaining issues',
-              // Español — el repo pide reseñas en este idioma.
-              'sin hallazgos', 'ningún hallazgo', 'ningun hallazgo',
-              'no hay hallazgos', 'sin observaciones', 'listo para merge',
-            ];
-            // Removed 'lgtm', 'looks good', 'approved', 'clean' — too broad.
-            // "LGTM with minor notes" falsely triggered clean detection.
-            // Also gate on no active findings (severity labels with numbers/dashes).
-            // BILINGÜE A PROPÓSITO. Este repo pide reseñas en ESPAÑOL, y hasta
-            // 2026-08-13 esta línea sólo buscaba severidades en inglés: una reseña
-            // con hallazgos en español caía en `allChecked` y el bucle la declaraba
-            // limpia. Los hallazgos no se ignoraban por criterio — eran invisibles.
-            // Se detecta la severidad en las dos formas (`Critical:` inglés,
-            // `(Moderado)` español) y además el encabezado de la sección.
-            // English labels too: "(Important)", "### Important findings". A hyphen counts
-            // only as a separator ("Critical - x"), not inside "critical-path".
+            // Severity labels left in the review, in English and Spanish on purpose: reviews
+            // may be written in Spanish, and until 2026-08-13 only English labels were seen,
+            // so Spanish findings were invisible. "Critical:", "(Moderado)", "(Important)",
+            // "### Important findings". A hyphen counts only as a separator ("Critical - x"),
+            // not inside "critical-path".
             // [ \t]*, not \s*: a label never spans a line break ("…critical\n## Verdict").
             const SEVERIDAD = /\b(critical|important|minor)[ \t]*(?:[—:#\d(]|-[ \t])|\((cr[ií]tico|importante|moderado|menor|trivial|critical|important|minor)\b|^#{1,6}[ \t]*(critical|important|minor)\b/im;
-            const SECCION_HALLAZGOS = /^#{1,6}\s*(hallazgos|findings)\b/im;
             // Bold labels (**Important**) and bracket tags ([critical]) too: the CI review
             // rules ask for **Critical**/**Important**/**Minor**, which SEVERIDAD misses
             // when no colon or dash follows the label.
@@ -211,29 +191,21 @@ jobs:
             const ZERO = /\b(critical|important|minor|cr[ií]tic[oa]s?|importantes?|moderad[oa]s?|menor(?:es)?)\b[\s*_|:=(—-]*(?:(?:findings?|issues?|hallazgos?)\b[\s*_|:=(—-]*)?(?:0|none|ninguno|ninguna|n\/a)\b(?:\s+(?:findings?|issues?|hallazgos?))?(?=[\s*_]*(?:[,.;)|]|$))/gim;
             const counted = latestReview.replace(ZERO, '');
             const hasLabel = SEVERIDAD.test(counted) || ETIQUETA.test(counted);
-            const hasActiveFinding = hasLabel || SECCION_HALLAZGOS.test(counted);
-            const hasCleanSignal = cleanSignals.some(s => latestReview.includes(s))
-              && !hasActiveFinding;
-            // Catch-all: all checked items with no unchecked items suggests clean
-            // El catch-all usa la MISMA detección bilingüe. Antes miraba sólo
-            // `critical`/`important` en inglés, así que una reseña en español con
-            // su lista de verificación completa se declaraba limpia por aquí
-            // aunque trajera hallazgos — el agujero real del bucle.
-            const allChecked = latestReview.includes('- [x]')
-              && !latestReview.includes('- [ ]')
-              && !hasActiveFinding;
 
-            // A verdict line decides when there is one (CI review rules: PASS = no findings,
+            // The verdict line decides (CI review rules: PASS = no findings,
             // PASS_WITH_CONCERNS = Minor only, FAIL = Critical/Important). The loop fixes
             // every severity, so only PASS is clean, and only with no severity label left
-            // in the review. The LAST verdict line counts: a review can quote an earlier one
-            // ("> Verdict: PASS"). If that last line cannot be read ("Verdict: conditional"),
-            // the verdict is unknown, never an earlier quoted one. A verdict line is the word
-            // followed by a separator or the end of the line: "Verdict: FAIL", "**Verdict:**
-            // PASS", "### Final verdict — PASS", "Veredicto: PASS", or a bare "## Verdict"
-            // heading with the value on the next line. "Verdict rationale: …" and a
-            // tracking-checklist item such as "- [ ] Verdict (PASS / … / FAIL)" are not.
-            const VERDICT = /^[ \t>*_#-]*(?:(?:final|overall)\s+)?(?:verdict|veredicto)(?:\s+final)?[ \t*_]*(?:[:—–-]|$)(.*)$/i;
+            // in the review. The LAST verdict line in the review's own text counts. A
+            // quotation is never a verdict, wherever it sits: a "> " line (at any depth,
+            // also inside a list item) or a line inside a ``` or ~~~ block. So an earlier
+            // review's PASS quoted after this review's FAIL stays FAIL. If the last line
+            // cannot be read ("Verdict: conditional"), the verdict is unknown. A verdict
+            // line is the word followed by a separator or the end of the line: "Verdict:
+            // FAIL", "**Verdict:** PASS", "### Final verdict — PASS", "Veredicto: PASS", or
+            // a bare "## Verdict" heading with the value on the next line. "Verdict
+            // rationale: …" and a tracking-checklist item such as "- [ ] Verdict (PASS / …
+            // / FAIL)" are not.
+            const VERDICT = /^[ \t*_#-]*(?:(?:final|overall)\s+)?(?:verdict|veredicto)(?:\s+final)?[ \t*_]*(?:[:—–-]|$)(.*)$/i;
             // "**PASS_WITH_CONCERNS**", "PASS\_WITH\_CONCERNS", "pass-with-concerns",
             // "PASS (with concerns)" and "✅ PASS" all normalise to words. FAIL and
             // PASS_WITH_CONCERNS may carry more words (both keep the loop going); PASS
@@ -249,19 +221,22 @@ jobs:
             };
             const reviewLines = latestReviewRaw.split('\n');
             let verdict = null;
+            let fence = null;
             for (let i = 0; i < reviewLines.length; i++) {
+              const f = reviewLines[i].match(/^\s*(```|~~~)/);
+              if (f) { fence = fence === null ? f[1] : fence === f[1] ? null : fence; continue; }
+              if (fence) continue;
               const m = reviewLines[i].match(VERDICT);
               if (!m) continue;
               const text = /[a-z]/i.test(m[1]) ? m[1] : (reviewLines.slice(i + 1).find(l => l.trim()) ?? '');
               verdict = readVerdict(text) ?? 'unknown';
             }
-            // Without a verdict: a clean phrase, or a fully ticked checklist, with no finding.
-            // An unreadable verdict ("Verdict: conditional", "PASS only after …") is never
-            // clean: a clean phrase elsewhere ("no issues in the tests") cannot outvote it.
-            // The round that follows changes nothing and stops with a notice.
-            const isClean = verdict === 'pass' ? !hasLabel
-              : verdict === 'fail' || verdict === 'pass_with_concerns' || verdict === 'unknown' ? false
-              : hasCleanSignal || allChecked;
+            // No verdict line, or one that cannot be read ("Verdict: conditional", "PASS only
+            // after …"), is never clean: the reviewer is told to end with one, so a review
+            // without it did not finish, whatever it says elsewhere ("No issues found", a
+            // ticked checklist). The round that follows fixes what it can read, or changes
+            // nothing and stops with a notice.
+            const isClean = verdict === 'pass' && !hasLabel;
             core.info(`Verdict: ${verdict ?? 'none'}; severity label: ${hasLabel}; clean: ${isClean}`);
 
             // Loop guard: one summary per cycle (the summary job's comment starts with
@@ -279,6 +254,17 @@ jobs:
               core.setOutput('skip', 'true');
               core.setOutput('clean', 'true');
               return;
+            }
+
+            // Fixes are pushed to the PR's head branch. When that is the default branch (a
+            // promotion PR from it into a release branch), they would land on the default
+            // branch with no review of their own: such a PR is reviewed, and gets its
+            // summary when clean, but never a fix round. The push step checks it again.
+            const defaultBranch = context.payload.repository?.default_branch;
+            if (!defaultBranch) throw new Error('The event names no default branch.');
+            if (pr.head.ref === defaultBranch) {
+              return stop(`Head ${pr.head.ref} is the default branch: no fix rounds.`,
+                `${NOTE} PR #${prNumber} comes from the default branch (${defaultBranch}), so the review-fix loop does not push fixes to it. Fix the findings on a separate branch.`);
             }
 
             // Rounds = the loop's own re-tags in this cycle: [review-fix-loop] plus an
@@ -482,10 +468,13 @@ jobs:
       # checkout `.Claude/settings.json` IS `.claude/settings.json`.
       #
       # Only tracked files are taken (git add -u): build and test output the agent leaves
-      # untracked stays out. core.hooksPath=/dev/null: no hook (pre-commit, commit-msg,
-      # post-commit, including one the agent wrote into .git/hooks) runs on the
-      # workflow's commit. !cancelled(): a timed-out or failed agent's commits are still
-      # handed on; a cancelled run hands on nothing.
+      # untracked stays out. Uncommitted edits are taken only from an agent that finished:
+      # a failed or timed-out agent's commits are handed on, its unfinished edits (in the
+      # working tree or only staged) are not, since a caller edited before its new module
+      # was committed would ship without the module. core.hooksPath=/dev/null: no hook
+      # (pre-commit, commit-msg, post-commit, including one the agent wrote into
+      # .git/hooks) runs on the workflow's commit. !cancelled(): a cancelled run hands on
+      # nothing.
       # The commit leaves as a git bundle; the publish job checks and pushes it.
       - name: Bundle the fix commits
         id: bundle
@@ -494,16 +483,22 @@ jobs:
           BASE_SHA: ${{ needs.check.outputs.sha }}
           ROUND: ${{ needs.check.outputs.round }}
           BUNDLE: ${{ runner.temp }}/fix.bundle
+          FIX_OUTCOME: ${{ steps.fix.outcome }}
         run: |
           set -euo pipefail
-          : "${BASE_SHA:?}" "${ROUND:?}" "${BUNDLE:?}"
+          : "${BASE_SHA:?}" "${ROUND:?}" "${BUNDLE:?}" "${FIX_OUTCOME:?}"
           PROTECTED=(CLAUDE.md CLAUDE.local.md AGENTS.md .claude .claude-pr .mcp.json .claude.json .gitmodules .ripgreprc .husky .npmrc bunfig.toml .github/workflows)
           SPECS=(); for p in "${PROTECTED[@]}"; do SPECS+=(":(icase)$p"); done
           # The agent's commit messages, bodies included (findings it could not fix). Also
           # printed here, so the notes of a round that changes nothing stay in the log.
           AGENT_COMMITS=$(git log --format='- %s%n%b' "$BASE_SHA..HEAD" || true)
           printf 'Fix agent commits:\n%s\n' "${AGENT_COMMITS:-(none)}"
-          git add -u
+          if [ "$FIX_OUTCOME" = success ]; then
+            git add -u
+          else
+            echo "Fix agent: ${FIX_OUTCOME}. Only its commits are handed on."
+            git reset -q
+          fi
           git reset -q --soft "$BASE_SHA"
           # Every protected path the round changed, in any letter case, goes back to the
           # reviewed commit: restored if it was there, dropped if it was not.
@@ -588,6 +583,7 @@ jobs:
       # catches an access lookup that failed only in the action). The push is leased to
       # the reviewed commit: it goes through only while the branch is exactly that
       # commit, so a branch that moved forward, was rewound or was deleted rejects it.
+      # It never goes to the default branch (the check job already stops such a round).
       - name: Push fix commits
         id: push
         if: steps.recheck.outputs.ok == 'true'
@@ -596,9 +592,13 @@ jobs:
           HEAD_REF: ${{ needs.check.outputs.head_ref }}
           BUNDLE: ${{ runner.temp }}/fix/fix.bundle
           GH_PAT: ${{ secrets.GH_PAT }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
-          : "${BASE_SHA:?}" "${HEAD_REF:?}" "${BUNDLE:?}" "${GH_PAT:?}"
+          : "${BASE_SHA:?}" "${HEAD_REF:?}" "${BUNDLE:?}" "${GH_PAT:?}" "${DEFAULT_BRANCH:?}"
+          if [ "$HEAD_REF" = "$DEFAULT_BRANCH" ]; then
+            echo "::error::$HEAD_REF is the default branch: the loop never pushes to it"; exit 1
+          fi
           PROTECTED=(CLAUDE.md CLAUDE.local.md AGENTS.md .claude .claude-pr .mcp.json .claude.json .gitmodules .ripgreprc .husky .npmrc bunfig.toml .github/workflows)
           SPECS=(); for p in "${PROTECTED[@]}"; do SPECS+=(":(icase)$p"); done
           git bundle verify -q "$BUNDLE"

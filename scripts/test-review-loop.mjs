@@ -261,6 +261,14 @@ const roundCases = {
   'PR by a maintainer → round runs, base branch passed on': {
     comments: [tag(), review(1), signal()], pr: authoredBy({ login: 'maintainer', type: 'User' }),
     expect: { skip: 'false', round: '1', base_ref: 'main' } },
+  // Fixes are pushed to the head branch: a promotion PR from the default branch (main
+  // into a release branch) is reviewed, and gets its summary, but never a fix round.
+  'head is the default branch, findings → stop notice, no round': {
+    comments: [tag(), review(1), signal()], pr: { ...sameRepoPr, base: { ref: 'release/1' }, head: { ...sameRepoPr.head, ref: 'main' } },
+    expect: { skip: 'true', round: undefined, notice: /default branch \(main\)/ } },
+  'head is the default branch, clean review → summary': {
+    comments: [tag(), cleanReview(), signal()], pr: { ...sameRepoPr, base: { ref: 'release/1' }, head: { ...sameRepoPr.head, ref: 'main' } },
+    expect: CLEAN },
   'same-repo PR → reviewed commit and branch passed on': {
     comments: [tag(), review(1), signal()], expect: { skip: 'false', sha: SHA, head_ref: 'feat/x' } },
   // Round count
@@ -300,6 +308,23 @@ const roundCases = {
     comments: reviewed(`> **Verdict:** PASS\n\n${checklist}Still open: a.ts:3 input not validated.\n\n**Verdict:** FAIL`), expect: NOT_CLEAN },
   'quoted earlier FAIL, final PASS → clean': {
     comments: reviewed(`> **Verdict:** FAIL\n\nAll findings resolved.\n\n**Verdict:** PASS`), expect: CLEAN },
+  // Only the review's own verdict counts. A quotation ("> " line or fenced block) is
+  // never a verdict, wherever it sits, so quoting an earlier PASS after FAIL stays FAIL.
+  'FAIL, then a quoted earlier PASS → not clean': {
+    comments: reviewed('Race on save in c.ts:9.\n\nVerdict: FAIL\n\nThe last round said:\n> **Verdict:** PASS'), expect: NOT_CLEAN },
+  'FAIL, then a nested quoted PASS in a list → not clean': {
+    comments: reviewed('Race on save in c.ts:9.\n\nVerdict: FAIL\n\n- > > Verdict: PASS'), expect: NOT_CLEAN },
+  'FAIL, then PASS inside a fenced block → not clean': {
+    comments: reviewed('Race on save in c.ts:9.\n\nVerdict: FAIL\n\nThe rules ask for one of:\n```\nVerdict: PASS\n```'), expect: NOT_CLEAN },
+  'PASS after a closed fenced block → clean': {
+    comments: reviewed('No issues found.\n\n~~~\nVerdict: FAIL\n~~~\n\nVerdict: PASS'), expect: CLEAN },
+  // The reviewer must end with a verdict line; a review without one is not clean.
+  'no verdict, ticked checklist, unlabelled data loss → not clean': {
+    comments: reviewed(`${checklist}Saving twice drops the first record in c.ts:9.`), expect: NOT_CLEAN },
+  'no verdict, "No issues found." → not clean': {
+    comments: reviewed('No issues found.'), expect: NOT_CLEAN },
+  'only a quoted PASS → not clean': {
+    comments: reviewed('No issues found.\n\n> Verdict: PASS'), expect: NOT_CLEAN },
   'checklist item listing the verdict options is not the verdict': {
     comments: reviewed('- [x] Verdict: PASS / PASS_WITH_CONCERNS / FAIL\n- [x] Run the checks\nRace on save in c.ts:9.\n\nVerdict: FAIL'), expect: NOT_CLEAN },
   'PASS with an **Important** label left → not clean': {
@@ -376,7 +401,8 @@ for (const dir of COPIES) {
                 repos: { getCollaboratorPermissionLevel: permissionApi } },
         paginate: async fn => (fn === 'comments' ? comments : []),
       };
-      const ctx = { repo: { owner: 'o', repo: 'r' }, issue: { number: 1 }, payload: { comment: comments.findLast(x => x.body.includes('[claude-review-complete]')) } };
+      const ctx = { repo: { owner: 'o', repo: 'r' }, issue: { number: 1 },
+        payload: { repository: { default_branch: 'main' }, comment: comments.findLast(x => x.body.includes('[claude-review-complete]')) } };
       if (c.throws) {
         await assert.rejects(run(github, ctx, core), c.throws);
         return;
@@ -445,7 +471,7 @@ const PUSH_URL = 'https://x-access-token:TESTPAT@github.com/o/r.git';
 // agent leave in the working tree; then the real bundle step runs, then the real push step
 // runs in a fresh clone at the reviewed commit, as the publish job does. `beforePush`
 // changes the remote or the bundle in between.
-function roundScenario(files, agent, { bundleEnv = {}, beforePush = '', makeBundle, setup = '' } = {}) {
+function roundScenario(files, agent, { bundleEnv = {}, pushEnv = {}, beforePush = '', makeBundle, setup = '' } = {}) {
   const T = fs.mkdtempSync(path.join(os.tmpdir(), 'review-loop-'));
   try {
     const gitEnv = { GIT_CONFIG_GLOBAL: path.join(T, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1' };
@@ -474,7 +500,7 @@ function roundScenario(files, agent, { bundleEnv = {}, beforePush = '', makeBund
     const bundleRes = makeBundle
       ? { status: 0, stderr: '', stdout: sh(W, makeBundle(baseSha, bundle), gitEnv) }
       : spawnSync('bash', [files.bundle], { cwd: W, encoding: 'utf8',
-          env: { ...process.env, ...gitEnv, BASE_SHA: baseSha, ROUND: '1', BUNDLE: bundle, GITHUB_OUTPUT: fixOut, ...bundleEnv } });
+          env: { ...process.env, ...gitEnv, BASE_SHA: baseSha, ROUND: '1', BUNDLE: bundle, GITHUB_OUTPUT: fixOut, FIX_OUTCOME: 'success', ...bundleEnv } });
     const fix = makeBundle ? { changed: 'true' } : readOutput(fixOut);
 
     let pushRes = null;
@@ -487,7 +513,7 @@ function roundScenario(files, agent, { bundleEnv = {}, beforePush = '', makeBund
       fs.writeFileSync(pubOut, '');
       pushRes = spawnSync('bash', [files.push], { cwd: P, encoding: 'utf8',
         env: { ...process.env, ...gitEnv, BASE_SHA: baseSha, HEAD_REF: 'feat/x', BUNDLE: bundle, GH_PAT: 'TESTPAT',
-          GITHUB_SERVER_URL: 'https://github.com', GITHUB_REPOSITORY: 'o/r', GITHUB_OUTPUT: pubOut } });
+          GITHUB_SERVER_URL: 'https://github.com', GITHUB_REPOSITORY: 'o/r', GITHUB_OUTPUT: pubOut, DEFAULT_BRANCH: 'main', ...pushEnv } });
       pub = readOutput(pubOut);
     }
 
@@ -598,6 +624,51 @@ for (const dir of COPIES) {
     assert.equal(r.bundleRes.status, 0, r.bundleRes.stderr);
     assert.equal(r.fix.changed, 'false');
     assert.match(r.bundleRes.stdout, /Not fixed: every finding is in CLAUDE\.md/, r.bundleRes.stdout);
+  });
+
+  // A failed or timed-out agent: its finished commits go on, its unfinished edits (in
+  // the working tree or only staged) do not. A caller edited before its new module was
+  // committed would otherwise ship without the module.
+  await check(`${label}: a timed-out agent's commits go on, its uncommitted edits do not`, () => {
+    const r = roundScenario(files, `${ACTION_RESTORE}
+      echo a-fixed > src/a.ts; git add src/a.ts; git commit -qm "fix: review findings (round 1)"
+      echo b-half > src/b.ts; echo n > src/new.ts; git add src/new.ts`, { bundleEnv: { FIX_OUTCOME: 'failure' } });
+    assert.equal(r.pushRes?.status, 0, r.pushRes?.stderr ?? r.bundleRes.stderr);
+    assert.equal(r.files['src/a.ts'], 'a-fixed');
+    assert.equal(r.files['src/b.ts'], 'b', 'an uncommitted edit was handed on');
+    assert.equal(r.files['src/new.ts'], '<absent>', 'a staged, uncommitted file was handed on');
+  });
+
+  await check(`${label}: a timed-out agent with no commit → changed=false`, () => {
+    const r = roundScenario(files, `${ACTION_RESTORE}
+      echo a-half > src/a.ts; git add src/a.ts; echo b-half > src/b.ts`, { bundleEnv: { FIX_OUTCOME: 'failure' } });
+    assert.equal(r.bundleRes.status, 0, r.bundleRes.stderr);
+    assert.equal(r.fix.changed, 'false');
+    assert.equal(r.remoteHead, r.baseSha);
+  });
+
+  await check(`${label}: a missing fix outcome fails fast`, () => {
+    const r = roundScenario(files, `${ACTION_RESTORE}
+      echo a-fixed > src/a.ts`, { bundleEnv: { FIX_OUTCOME: '' } });
+    assert.notEqual(r.bundleRes.status, 0);
+    assert.equal(r.remoteHead, r.baseSha);
+  });
+
+  await check(`${label}: push job refuses to push to the default branch`, () => {
+    const r = roundScenario(files, `${ACTION_RESTORE}
+      echo a-fixed > src/a.ts`, { pushEnv: { DEFAULT_BRANCH: 'feat/x' } });
+    assert.equal(r.fix.changed, 'true');
+    assert.notEqual(r.pushRes.status, 0);
+    assert.match(r.pushRes.stdout + r.pushRes.stderr, /default branch/);
+    assert.equal(r.remoteHead, r.baseSha);
+    assert.notEqual(r.pub.pushed, 'true');
+  });
+
+  await check(`${label}: a missing default branch fails the push fast`, () => {
+    const r = roundScenario(files, `${ACTION_RESTORE}
+      echo a-fixed > src/a.ts`, { pushEnv: { DEFAULT_BRANCH: '' } });
+    assert.notEqual(r.pushRes.status, 0);
+    assert.equal(r.remoteHead, r.baseSha);
   });
 
   await check(`${label}: nothing changed → no bundle, changed=false`, () => {
@@ -821,6 +892,13 @@ for (const dir of COPIES) {
     assert.match(step, /set -euo pipefail/);
     assert.doesNotMatch(step, /continue-on-error|\|\| true/, 'the isolation check can fail open');
     assert.match(job.slice(fix), /CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"/);
+  });
+  // The bundle and push steps fail fast without these; they must come from the run.
+  await check(`${dir}/claude-review-fix.yml bundle reads the fix outcome, push reads the default branch`, () => {
+    const fixLoop = fs.readFileSync(path.join(ROOT, dir, 'claude-review-fix.yml'), 'utf8');
+    const stepOf = name => fixLoop.slice(fixLoop.indexOf(`- name: ${name}`), fixLoop.indexOf('run: |', fixLoop.indexOf(`- name: ${name}`)));
+    assert.match(stepOf('Bundle the fix commits'), /\n\s+FIX_OUTCOME: \$\{\{ steps\.fix\.outcome \}\}\n/);
+    assert.match(stepOf('Push fix commits'), /\n\s+DEFAULT_BRANCH: \$\{\{ github\.event\.repository\.default_branch \}\}\n/);
   });
   // A job that times out is cancelled and its !cancelled() bundle step never runs; a
   // step that times out fails, and the bundle step still hands its commits on.

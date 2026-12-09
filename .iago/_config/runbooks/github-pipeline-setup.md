@@ -47,7 +47,12 @@ How the loop behaves (since the 2026-12 port of sentria#626):
   job installs it, lifts Ubuntu's AppArmor limit on user namespaces, and fails before
   the agent starts unless a command gets its own PID namespace. The fix step times out
   at 45 minutes, under the job's 60: a timed-out step still hands its commits on, a
-  timed-out job (cancelled) would not.
+  timed-out job (cancelled) would not. A failed or timed-out agent's uncommitted edits
+  are dropped: only its finished commits go on.
+- A PR whose head branch is the repository's default branch (a promotion PR from
+  `main` into a release branch) is reviewed and gets its summary, but never a fix
+  round: the fixes would be pushed straight onto the default branch. The check job
+  stops with a notice and the push step refuses the default branch too.
 - The fix agent (`claude-review-fix.yml`) commits and is denied push tools. It runs
   with the fix job's own `GITHUB_TOKEN`, not the Claude App token. The action writes
   that token into the checkout's origin URL, where the PR's code can read it, so it
@@ -82,14 +87,14 @@ How the loop behaves (since the 2026-12 port of sentria#626):
   the check job hit a GitHub API error. A review that fails in `claude.yml` shows in
   the action's tracking comment, or only in the Actions tab when it fails before
   Claude starts or the signal cannot be posted (an expired `GH_PAT`, for example).
-- A review is clean only when its last readable `Verdict:` line says PASS and no
-  Critical, Important or Minor label is left in it (bold, colon, parenthesised or
-  as a heading); PASS_WITH_CONCERNS and FAIL start a round. PASS must be the whole
+- A review is clean only when its last `Verdict:` line says PASS and no Critical,
+  Important or Minor label is left in it (bold, colon, parenthesised or as a
+  heading); PASS_WITH_CONCERNS and FAIL start a round. Quoted text never counts as
+  the verdict: a `> ` line or a line in a ``` / ~~~ block. PASS must be the whole
   verdict: "PASS only after X is fixed" is unreadable, and an unreadable last verdict
-  is never clean. A review without a verdict line is clean only on an explicit clean
-  phrase ("No issues found") or a fully ticked checklist, with no finding. A reviewer
-  that cannot read the diff (GitHub refuses `gh pr diff` past 300 files) ends with
-  FAIL.
+  is never clean. Neither is a review without a verdict line, whatever else it says
+  ("No issues found", a ticked checklist). A reviewer that cannot read the diff
+  (GitHub refuses `gh pr diff` past 300 files) ends with FAIL.
 - Comment triggers need an author with write access: admin, maintain or write in
   the repository's collaborator permissions (OWNER / MEMBER / COLLABORATOR is only
   a pre-filter, since it includes read-only collaborators). That holds for the
