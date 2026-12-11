@@ -123,8 +123,12 @@ Workflow({
 
 The Workflow runs in the background as tracked subagents and notifies you on
 completion; its return value carries `{ branch, prUrl, prNumber, reviewVerdict,
-codexSource, fixRounds, minorRemaining, verificationSameFamily, verificationDegraded,
-crossModelDegraded, filtered }`.
+codexSource, fixRounds, minorRemaining, asyncReview, verificationSameFamily,
+verificationDegraded, crossModelDegraded, filtered }`.
+**`asyncReview === "SKIPPED_LOOP_CHANGE"`**: the PR changes `claude.yml` or
+`claude-review-fix.yml`, so @claude was not tagged and no async loop will ever report
+clean. Do not wait for one: run pass #2 (4b) on that PR right away, and tell Santiago
+its only review is the in-session gate.
 **At the merge decision, surface ALL THREE honesty signals to Santiago — never declare a
 PR safe to merge without them:**
 - `verificationDegraded === true` — the skeptic verification did not fully run (a real
@@ -154,7 +158,9 @@ turn caps):
 7. **Summary** — writes `.iago/summaries/` + telemetry NDJSON
 
 After the Workflow completes, the async GitHub review-fix loop runs
-(`claude-review-fix.yml`): Claude reviews → fixes → re-tags → max 5 rounds.
+(`claude-review-fix.yml`): Claude reviews (read-only reviewer) → fixes → re-tags →
+5 rounds per @claude tag. `issue_comment` workflows run the DEFAULT branch's copy
+of the workflow file, so a repo gets a loop fix only once it is on its default branch.
 
 **If a plan's Workflow throws** (stress BLOCK, build fail after 2 attempts, or
 Critical/Important findings persisting after 2 fix rounds): STOP. Report the
@@ -162,8 +168,9 @@ error. Do not continue to the next plan. The user must investigate.
 
 ### 4b. Post-async dual-adversarial (pass #2)
 
-Once the async GitHub loop posts its clean summary on a PR, run the final
-cross-model gate before the human merges:
+Once the async GitHub loop posts its clean summary on a PR (or at once when the run
+returned `asyncReview: "SKIPPED_LOOP_CHANGE"`), run the final cross-model gate before
+the human merges:
 
 ```
 Workflow({

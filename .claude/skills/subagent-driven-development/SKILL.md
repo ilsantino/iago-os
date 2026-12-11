@@ -78,6 +78,12 @@ per task — replacing the deprecated `scripts/execute-pipeline.sh`. Skip "3. Re
 the Workflow handles all three. Proceed directly to "5. Write summary" after all tasks
 complete.
 
+The Workflow returns `asyncReview`. **`asyncReview === "SKIPPED_LOOP_CHANGE"`**: the task's
+PR changes `claude.yml` or `claude-review-fix.yml`, so @claude was not tagged and no async
+loop will ever report clean. Run pass #2 (`dual-adversarial.js`, see
+`.claude/rules/execution-pipeline.md`) on that PR right away, and tell Santiago its only
+review is the in-session gate.
+
 **Default (no `--pipeline`):** For each task (respecting wave order):
 
 **a. Dispatch agent via profile**

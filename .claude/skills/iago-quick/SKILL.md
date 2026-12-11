@@ -135,7 +135,7 @@ The Workflow runs the full pipeline as tracked subagents (no `claude -p` fragili
 transient API errors auto-retry, no static turn caps):
 stress → implement → build gate → **commit** → **dual adversarial (Opus ∥ Codex)** →
 fix + regression tests (≤2 rounds) → PR → summary. It returns `{ branch, prUrl,
-reviewVerdict, codexSource, fixRounds, minorRemaining, verificationSameFamily,
+reviewVerdict, codexSource, fixRounds, minorRemaining, asyncReview, verificationSameFamily,
 verificationDegraded, crossModelDegraded, filtered }` and notifies you on completion.
 At the merge decision, surface ALL THREE honesty signals to Santiago — never declare safe
 to merge without them: `verificationDegraded === true` (skeptic verification did not fully
@@ -145,7 +145,10 @@ non-empty `filtered` (the Critical/Important findings the skeptics double-refute
 DROPPED — list each with its `reasons`; a false double-refute could erase a real Critical
 with no other visible trace).
 
-After the async GitHub review-fix loop reports clean, run the pre-merge gate (pass #2):
+After the async GitHub review-fix loop reports clean, run the pre-merge gate (pass #2).
+When the run returned `asyncReview: "SKIPPED_LOOP_CHANGE"` (the PR changes `claude.yml`
+or `claude-review-fix.yml`, so no @claude tag and no async loop), run it at once and
+tell Santiago it is the PR's only review:
 ```
 Workflow({ scriptPath: "<IAGO_ROOT>/.claude/workflows/dual-adversarial.js",
            args: { projectDir: "<dir>", iagoRoot: "<IAGO_ROOT>", base: "origin/main", prNumber: "<#>", mode: "team" } })
@@ -160,7 +163,10 @@ Review-fix loop runs async via GitHub Action (`claude-review-fix.yml`).
 
 Critical findings trigger automatic fix → rebuild → re-review (max 2 local rounds).
 Async loop fixes ALL severities in priority order (Critical → Important → Minor,
-max 5 rounds). Posts bullet-point summary when clean — human reviews and merges.
+5 rounds per @claude tag; the reviewer is read-only). Posts bullet-point summary
+when clean — human reviews and merges. `issue_comment` workflows run the DEFAULT
+branch's copy of the workflow file, so a repo gets a loop fix only once it is on
+its default branch.
 If the pipeline fails, report the error to the user. Do not retry manually.
 
 ### 5. Optional verify (`--verify` flag)
