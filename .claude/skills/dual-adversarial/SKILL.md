@@ -32,7 +32,12 @@ Santiago merges.**
      - With no open PR, the integration branch the user names, else the repo's own: `origin/sentria-qc` for Sentria (or its feature integration branch, e.g. `mantenimiento-catalogo`), `origin/main` elsewhere (`~/Developer/CLAUDE.md` maps each repo's PR target).
      - Never fall back to `origin/main` for a repo whose PRs target another branch: the three-dot diff would sweep in every commit not yet promoted to `main`.
    - `projectDir` = repo root.
-   - `iagoRoot` = the iago-os checkout that holds the workflows and `scripts/review-checks/`: `$IAGO_OS_ROOT` if set; else the repo root when it contains `.claude/workflows/dual-adversarial.js` (a run inside iago-os); else `~/Developer/iago-os`. If `<iagoRoot>/.claude/workflows/dual-adversarial.js` does not exist, stop and say so.
+   - `iagoRoot` and `WF_DIR` come from one Bash call, the same block in every skill (put `projectDir` in place of `<repo or worktree root>`). Run it on every gate run, iago-os included:
+     ```bash
+     IAGO_ROOT="${IAGO_OS_ROOT:-$HOME/Developer/iago-os}"; PROJECT_DIR="<repo or worktree root>"   # same Bash call: variables do not outlive it
+     WF_DIR="$(bash "$IAGO_ROOT/scripts/sync-workflows.sh" "$PROJECT_DIR")" && echo "IAGO_ROOT=$IAGO_ROOT" && echo "WF_DIR=$WF_DIR"
+     ```
+     `iagoRoot` = the printed `IAGO_ROOT`: the iago-os checkout that holds the workflows and `scripts/review-checks/` (`$IAGO_OS_ROOT`, else `~/Developer/iago-os`; to gate with a feature worktree's own scripts, put that worktree there). `WF_DIR` = the folder the Workflow tool loads the scripts from. Claude Code loads a `scriptPath` only from inside the session's own folders (symlinks resolved first, hard links refused), so the path under `iagoRoot` is refused from any other repo. `sync-workflows.sh` copies every `<iagoRoot>/.claude/workflows/*.js` to `<projectDir>/.iago/state/wf/`, byte for byte, and prints that folder. If it exits non-zero, stop and relay its message (66: git would see the copies; the message carries the one-line fix). Never copy a script by hand, edit a path inside one, or point `scriptPath` at `iagoRoot`.
 
 2. **Size the diff.** Run `git diff --shortstat <base>...HEAD`. If empty AND no PR number, tell the user there is nothing to review and stop.
 
@@ -45,7 +50,7 @@ Santiago merges.**
    **DEFAULT (no flags).** Invoke the Workflow once, with `lenses` OMITTED so it
    auto-derives from the changed-file paths, `mode: "team"`, and report-only:
    ```
-   Workflow({ scriptPath: "<iagoRoot>/.claude/workflows/dual-adversarial.js",  // iagoRoot as resolved in step 1, never the client repo
+   Workflow({ scriptPath: "<WF_DIR>/dual-adversarial.js",  // the synced copy from step 1; args.iagoRoot still names iago-os
               args: { projectDir, iagoRoot, base, prNumber, mode: "team" } })
    ```
    With `lenses` absent (or the literal string `"auto"`), the Workflow derives the extra
@@ -83,7 +88,7 @@ Santiago merges.**
 
    In the `--interactive` branch, run the Workflow with the collected answers:
    ```
-   Workflow({ scriptPath: "<iagoRoot>/.claude/workflows/dual-adversarial.js",
+   Workflow({ scriptPath: "<WF_DIR>/dual-adversarial.js",
               args: { projectDir, iagoRoot, base, prNumber, mode: "<standard|team from Q3>", lenses: [<selected lens keys>] } })
    ```
    Lens keys: `"security"`, `"codeQuality"`, `"tests"`, `"completeness"`, `"frontend"`, `"amplify"`, `"perf"`. Merge the selected keys from Q1 and Q2 into one `lenses` array. Pass `lenses: []` if none selected (an explicit `[]` runs ZERO extra lenses — it does NOT auto-derive; only an ABSENT `lenses` or `"auto"` triggers derivation). Pass `mode: "standard"` if Q3 was not answered. Then go to step 4.
@@ -92,7 +97,7 @@ Santiago merges.**
 
 5. **Resolve** (only if `--fix` was passed OR `--interactive` Q4 = "Fix verified findings", AND `blocking > 0`). The default run is report-only — skip this step entirely unless `--fix`/Q4-fix applies. Forward ONLY the gate's Team-confirmed (KEPT) blocking findings — the `findings` array the gate returned, filtered to `severity` Critical/Important (Team mode already dropped both-refuted false positives into `filtered`; never pass `filtered` findings to the fixer, and never re-derive findings from the raw legs — only the verified-KEPT set goes forward). Invoke the fix Workflow on them:
    ```
-   Workflow({ scriptPath: "<iagoRoot>/.claude/workflows/dual-adversarial-fix.js",
+   Workflow({ scriptPath: "<WF_DIR>/dual-adversarial-fix.js",
               args: { projectDir, iagoRoot, base, findings: <the gate's confirmed blocking findings from step 3> } })
    ```
    Then **RE-RUN the dual-adversarial gate ONCE** (re-invoke the step-3 Workflow with the SAME `mode`/`lenses` it ran with — for a default run that is `mode: "team"` and `lenses` omitted) to confirm the fixes resolved the findings without regression.
