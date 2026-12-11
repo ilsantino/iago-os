@@ -1,6 +1,6 @@
 # GitHub Pipeline Setup
 
-Step-by-step guide for enabling the iaGO review-fix loop on any GitHub repo.
+Step-by-step guide for enabling the IAGO review-fix loop on any GitHub repo.
 This powers the async PR review cycle: pipeline creates PR → tags @claude →
 Claude reviews → fixes findings → re-reviews → posts summary → you merge.
 
@@ -247,7 +247,7 @@ a feature branch, nothing will happen.
 ```bash
 cd /path/to/client-repo
 git add .github/workflows/
-git commit -m "ci: add iaGO review-fix loop workflows"
+git commit -m "ci: add IAGO review-fix loop workflows"
 git push origin main
 ```
 
@@ -308,7 +308,7 @@ After setup, test the full loop:
    git add src/test-file.ts
    git commit -m "test: verify review loop"
    git push -u origin test/review-loop
-   gh pr create --title "test: verify review loop" --body "Testing iaGO pipeline"
+   gh pr create --title "test: verify review loop" --body "Testing IAGO pipeline"
    ```
 
 2. Tag @claude on the PR:

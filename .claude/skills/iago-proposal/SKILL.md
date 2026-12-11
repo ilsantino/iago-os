@@ -45,7 +45,7 @@ Build the proposal skeleton:
 # Proposal: {Project Name}
 **Client:** {name}
 **Date:** {today}
-**Prepared by:** iaGO
+**Prepared by:** IAGO
 
 ## Executive Summary
 {2-3 sentences: problem, solution, value prop}

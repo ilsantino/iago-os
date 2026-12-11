@@ -1,4 +1,4 @@
-// iaGO-OS — Commit Quality hook
+// IAGO-OS — Commit Quality hook
 // Event: PreToolUse, Matcher: Bash
 // Validates conventional commit messages and scans staged changes for secrets.
 
@@ -73,7 +73,7 @@ async function main() {
     if (!CONVENTIONAL_RE.test(subject)) {
       process.stdout.write(JSON.stringify({
         decision: "block",
-        reason: "iaGO: Commit message must start with a conventional prefix (feat, fix, refactor, docs, chore, research, build, test, ci, perf, style, revert)",
+        reason: "IAGO: Commit message must start with a conventional prefix (feat, fix, refactor, docs, chore, research, build, test, ci, perf, style, revert)",
       }));
       process.exit(2);
     }
@@ -82,7 +82,7 @@ async function main() {
     if (subject.length > MAX_SUBJECT_LENGTH) {
       process.stdout.write(JSON.stringify({
         decision: "block",
-        reason: `iaGO: Commit subject exceeds ${MAX_SUBJECT_LENGTH} characters (${subject.length} chars)`,
+        reason: `IAGO: Commit subject exceeds ${MAX_SUBJECT_LENGTH} characters (${subject.length} chars)`,
       }));
       process.exit(2);
     }
@@ -92,7 +92,7 @@ async function main() {
     if (!afterPrefix) {
       process.stdout.write(JSON.stringify({
         decision: "block",
-        reason: "iaGO: Commit message has no description after the prefix",
+        reason: "IAGO: Commit message has no description after the prefix",
       }));
       process.exit(2);
     }
@@ -102,7 +102,7 @@ async function main() {
     if ((branch === "main" || branch === "master") && /^wip:/i.test(subject)) {
       process.stdout.write(JSON.stringify({
         decision: "block",
-        reason: "iaGO: WIP commits not allowed on main/master",
+        reason: "IAGO: WIP commits not allowed on main/master",
       }));
       process.exit(2);
     }
@@ -131,7 +131,7 @@ async function main() {
 
           process.stdout.write(JSON.stringify({
             decision: "block",
-            reason: `iaGO: Possible ${secret.msg} in staged changes`,
+            reason: `IAGO: Possible ${secret.msg} in staged changes`,
           }));
           process.exit(2);
         }
@@ -142,7 +142,7 @@ async function main() {
     const jsLines = addedLines.filter((l) => /console\.log\s*\(/.test(l));
     if (jsLines.length > 0) {
       process.stdout.write(JSON.stringify({
-        hookSpecificOutput: `iaGO: console.log found in staged changes (${jsLines.length} occurrence${jsLines.length > 1 ? "s" : ""})`,
+        hookSpecificOutput: `IAGO: console.log found in staged changes (${jsLines.length} occurrence${jsLines.length > 1 ? "s" : ""})`,
       }));
     }
   } catch {
@@ -150,4 +150,4 @@ async function main() {
   }
 }
 
-main().catch((err) => { process.stderr.write("iaGO hook crash: " + (err?.message || "unknown") + "\n"); process.exit(2); });
+main().catch((err) => { process.stderr.write("IAGO hook crash: " + (err?.message || "unknown") + "\n"); process.exit(2); });

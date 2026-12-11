@@ -8,9 +8,9 @@ _Date: 2026-04-28 | Inputs: vision spec at `docs/specs/iago-os-vision.md` (Phase
 
 **Adopt First Principles' reframe; execute via Executor's discipline; reject Expansionist's expansion.**
 
-The vision's largest defect — diagnosed unanimously through 5 peer reviews — is that wedges derive from Hermes feature-gaps, not iaGO client problems. T2 (Hermes counter-patterns) and T4 (no direct competitors) make Hermes-mimicry actively wrong. But pure "wait for client to pull" stalls Monday execution. The synthesis: **keep the wedge alphabet; tie each surviving wedge to a named client trigger; cut wedges with no client trigger; harden moat before adding surface.**
+The vision's largest defect — diagnosed unanimously through 5 peer reviews — is that wedges derive from Hermes feature-gaps, not IAGO client problems. T2 (Hermes counter-patterns) and T4 (no direct competitors) make Hermes-mimicry actively wrong. But pure "wait for client to pull" stalls Monday execution. The synthesis: **keep the wedge alphabet; tie each surviving wedge to a named client trigger; cut wedges with no client trigger; harden moat before adding surface.**
 
-Cap held STRICTER than vision: **2 added (J, K-modified), 2 removed (E, I), 5 deferred (F, G, L, M, N), 3 reframed (C, D, H).** First Principles' "client-outcome gate" is adopted as the trigger condition for cycle 2 — wedges in cycle 2 must cite a named iaGO client problem before merge.
+Cap held STRICTER than vision: **2 added (J, K-modified), 2 removed (E, I), 5 deferred (F, G, L, M, N), 3 reframed (C, D, H).** First Principles' "client-outcome gate" is adopted as the trigger condition for cycle 2 — wedges in cycle 2 must cite a named IAGO client problem before merge.
 
 ---
 
@@ -20,7 +20,7 @@ Cap held STRICTER than vision: **2 added (J, K-modified), 2 removed (E, I), 5 de
 - **Wedge I drop holds.** 4/5 advisors confirm; only Expansionist reverses. Peer reviews 1-5 all flagged Expansionist's reversal as the weakest call due to capacity cost. T3: 97% compliant by accident, no external publishing path.
 - **Wedge K must run pre-stage only, not full checkpoint primitive.** Contrarian (MODIFY pre-stage), First Principles (pre-stage YAGNI), Executor (don't gold-plate). Vision's full primitive overshoots.
 - **Wedge L lacks client justification.** Contrarian DROP, First Principles DEFER until munet/din pulls, Outsider UNCLEAR, Executor SHIP cheap. Even those who keep it scope-tie it to existing client need (First Principles: "munet PHI"). No advisor defends L on speculative grounds.
-- **Wedge F (Telegram) carries no signed iaGO client demand.** Executor cuts ("22% of budget for one channel"), First Principles defers, Contrarian drops from 6w. Only Expansionist expands.
+- **Wedge F (Telegram) carries no signed IAGO client demand.** Executor cuts ("22% of budget for one channel"), First Principles defers, Contrarian drops from 6w. Only Expansionist expands.
 - **Plan has zero named-client outcomes.** Outsider counted: munet/din/sentria/installflow named EXACTLY ZERO TIMES in vision body. First Principles named same defect: 8 of 9 wedges Hermes counterparts, 0 client-derived.
 - **22.5 dev-day budget is fragile.** Contrarian ("fantasy"), Executor (real budget 17.5 with hidden coupling), Peer Review 2 (MUNET MVP contention), Peer Review 4 (client opportunity cost).
 
@@ -157,7 +157,7 @@ TOTAL: ~13 dev-days under 17.5-day working budget. Buffer = 4.5 days.
 
 | Wedge | Reactivation trigger |
 |-------|----------------------|
-| F (Telegram/Slack gateway) | A paying iaGO client requests a messaging channel for delivery comms |
+| F (Telegram/Slack gateway) | A paying IAGO client requests a messaging channel for delivery comms |
 | L (externalize review-checks) | munet PHI compliance OR din-specific review requirement materializes |
 | G (progressive skill disclosure) | Skill catalog crosses 80 OR Anthropic ships GitHub #43928 (`disabledSkills` setting) |
 | I (agentskills.io publish) | An external publishing path materializes — public SkillRepo submission, client runtime portability requirement, or team adopts a non-Claude Code runtime |
@@ -194,7 +194,7 @@ Direct overlap with two roadmap wedges:
 
 **Wave 1/2 plan instruction:** Plans for Wedges C and H, when written, MUST start with a task that evaluates `/routines` bind viability against the named client trigger (frequency, HMAC requirement, connector compatibility) before scaffolding custom infrastructure. Cite this section.
 
-**Bonus (out of scope here, separate audit before Wave 2):** `/routines` may also collapse other iaGO-OS automations — nightly graphify rebuild, scheduled MUNET PR triage, async review-fix scheduling. Audit candidate, not Phase 1 scope.
+**Bonus (out of scope here, separate audit before Wave 2):** `/routines` may also collapse other IAGO-OS automations — nightly graphify rebuild, scheduled MUNET PR triage, async review-fix scheduling. Audit candidate, not Phase 1 scope.
 
 ### 2026-05-11 audit outcome (async review-fix trigger)
 
@@ -280,8 +280,8 @@ Sources for /routines adoption section (verified 2026-05-04):
 Per First Principles' load-bearing invariants:
 
 - **Cross-model gate produces correct findings ≥95% of runs.** Currently regressing per T5 (Codex cwd recurrence). Phase 0 RCA + standalone patch must restore before Wave 1 begins.
-- **No iaGO client deliverable is delayed by wedge work.** Currently unmeasured. Add to STATE.md tracking.
-- **Every wedge ships an iaGO client outcome within ≤2 plan executions on a real client repo.** Currently no tie-in. C/H reframes establish initial tie-ins (installflow Stripe-events).
+- **No IAGO client deliverable is delayed by wedge work.** Currently unmeasured. Add to STATE.md tracking.
+- **Every wedge ships an IAGO client outcome within ≤2 plan executions on a real client repo.** Currently no tie-in. C/H reframes establish initial tie-ins (installflow Stripe-events).
 - **Pipeline correctness regressions detected within 1 PR cycle, not 5.** Currently failing (PR #21 → PR #26 = 5 PRs). Phase 0 patch + regression test must hold this.
 
 If any invariant breaks during execution, halt the wave and convene Phase 0.5 (one targeted research call), not a full council re-run.

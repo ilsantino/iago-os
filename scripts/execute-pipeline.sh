@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# iaGO-OS — Cross-session execute pipeline (no n8n required)
+# IAGO-OS — Cross-session execute pipeline (no n8n required)
 #
 # Usage: ./scripts/execute-pipeline.sh --plan .iago/plans/plan-01.md --project-dir /path/to/project
 #

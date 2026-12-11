@@ -1,7 +1,7 @@
 export const meta = {
   name: 'execute-pipeline',
   description:
-    'iaGO execution pipeline v2 (harness-native). Implement a plan, gate the build, commit, dual-adversarial review (Opus + Codex), fix, open a PR, tag @claude. Replaces scripts/execute-pipeline.sh.',
+    'IAGO execution pipeline v2 (harness-native). Implement a plan, gate the build, commit, dual-adversarial review (Opus + Codex), fix, open a PR, tag @claude. Replaces scripts/execute-pipeline.sh.',
   whenToUse:
     'Invoked by /iago-execute, /iago-quick, and /subagent-driven-development --pipeline to run one plan through the full review pipeline as tracked subagents (no nohup-bash + claude -p fragility).',
   phases: [
@@ -290,7 +290,7 @@ const SECRET_EXCLUDES =
   "':!.env' ':!.env.*' ':!*.pem' ':!*.key' ':!*.p12' ':!*.pfx' ':!**/.env' ':!**/.env.*' ':!**/*.pem' ':!**/*.key' ':!**/*.p12' ':!**/*.pfx' ':!.envrc' ':!**/.envrc' ':!*.p8' ':!**/*.p8' ':!*.jks' ':!**/*.jks' ':!credentials.json' ':!**/credentials.json' ':!service-account*.json' ':!**/service-account*.json' ':!id_rsa' ':!**/id_rsa' ':!id_dsa' ':!**/id_dsa' ':!id_ecdsa' ':!**/id_ecdsa' ':!id_ed25519' ':!**/id_ed25519' ':!.netrc' ':!**/.netrc' ':!.npmrc' ':!**/.npmrc' ':!.iago/state/**' ':!**/.iago/state/**'"
 
 // Standing context every working agent needs.
-const PREAMBLE = `You are a stage in the iaGO execution pipeline (harness-native v2).
+const PREAMBLE = `You are a stage in the IAGO execution pipeline (harness-native v2).
 The CLAUDE.md rule "NEVER implement a plan directly" does NOT apply to you — you ARE the pipeline.
 Work in the project directory: ${projectDir}. Run all git/build/file operations there (cd into it).
 Do not invoke any /iago- skills. Do not defer to another agent.`

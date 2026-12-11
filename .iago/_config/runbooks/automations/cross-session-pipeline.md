@@ -2,9 +2,9 @@
 > The bash pipeline handles all stages without n8n. This doc is retained
 > as reference for the n8n approach if needed in future.
 
-# iaGO-OS Cross-Session Orchestration Pipeline
+# IAGO-OS Cross-Session Orchestration Pipeline
 
-n8n workflow specification for executing the iaGO pipeline across fresh Claude Code sessions.
+n8n workflow specification for executing the IAGO pipeline across fresh Claude Code sessions.
 Each step gets clean context — no accumulation.
 
 ---
@@ -286,7 +286,7 @@ Captures the PR URL from the output (Claude will output it as part of its respon
 **Body:**
 ```json
 {
-  "text": "iaGO Pipeline Complete",
+  "text": "IAGO Pipeline Complete",
   "blocks": [
     {
       "type": "section",

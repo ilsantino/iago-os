@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# iaGO-OS — Sync skills, agents, and rules to a client project (or globally)
+# IAGO-OS — Sync skills, agents, and rules to a client project (or globally)
 # Usage: ./scripts/sync-skills.sh --target ../acme-dashboard
 #        ./scripts/sync-skills.sh --target ../acme-dashboard --dry-run
 #        ./scripts/sync-skills.sh --global
@@ -25,7 +25,7 @@ while [[ $# -gt 0 ]]; do
       echo "Usage: sync-skills.sh --target <project-path> [--dry-run]"
       echo "       sync-skills.sh --global [--dry-run]"
       echo ""
-      echo "Syncs skills, agents, and rules from iaGO-OS to a client project or ~/.claude/."
+      echo "Syncs skills, agents, and rules from IAGO-OS to a client project or ~/.claude/."
       echo ""
       echo "Options:"
       echo "  --target    Path to client project"
@@ -50,7 +50,7 @@ else
   TARGET_PATH="$(cd "$TARGET_PATH" && pwd)"
 fi
 
-echo "=== iaGO Sync Skills ==="
+echo "=== IAGO Sync Skills ==="
 echo "  Source: $IAGO_ROOT"
 echo "  Target: $TARGET_PATH"
 if $GLOBAL; then echo "  Mode:   GLOBAL (no hooks)"; fi

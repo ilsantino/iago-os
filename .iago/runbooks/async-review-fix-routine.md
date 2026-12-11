@@ -27,7 +27,7 @@ verdict_source: .iago/research/2026-05-11-routines-bind-viability.md
 > `.iago/_config/runbooks/github-pipeline-setup.md`; a future routine must
 > match those, not the guards here.
 
-Operator-facing runbook for the iaGO async review-fix loop. As of
+Operator-facing runbook for the IAGO async review-fix loop. As of
 2026-05-11, **no `/routines` bind exists**; the canonical path is the
 two-workflow setup in `.github/workflows/claude.yml` +
 `.github/workflows/claude-review-fix.yml`. This runbook records both:
@@ -99,7 +99,7 @@ any future `/routines` bind back to the workflow-only path.
 Revert triggers (any one is sufficient):
 
 1. `/routines` is killed by Anthropic (preview shut down, feature pulled).
-2. `/routines` rate-limits below observed iaGO peak load. Today's peak is
+2. `/routines` rate-limits below observed IAGO peak load. Today's peak is
    **20 ran/day on 2026-04-28** (verified via `gh run list
    --workflow=claude-review-fix.yml --limit=200` 2026-05-11). Sustained
    throttle below 20/day on a single repo = revert.

@@ -1,4 +1,4 @@
-# Standards for an iaGO cotización
+# Standards for an IAGO cotización
 
 Reference of the `iago-cotizacion` skill. What every quote must carry, in the order it appears, and
 why. The first five rows of §2 are accounting's review of COT-RSF-002-2026 (16-oct-2026); each one
@@ -24,11 +24,11 @@ was a defect that reached a sent-ready document.
 | 3 | Expiry as a date («hasta el 15 de noviembre de 2026») | header meta, terms (with the rule: «30 días naturales a partir de la fecha de emisión») | validity must be computable without reading the mail |
 | 4 | The client's legal entity | eyebrow, objeto, acceptance line | the brand (Red Sun Farms) is not who contracts and pays (Agrícola El Rosal, S.A. de C.V.) |
 | 5 | Objeto that separates done from pending | objeto | «servicios prestados» alone is wrong when the quote also covers work to come |
-| 6 | Viáticos without meals | terms | iaGO does not bill meals; say so, or the client will expect them on the invoice |
+| 6 | Viáticos without meals | terms | IAGO does not bill meals; say so, or the client will expect them on the invoice |
 | 7 | Our legal entity, RFC, fiscal address | objeto (name), bank block | the invoice is issued by the entity named here |
 | 8 | Payment terms with dates | terms | each payment: amount, what it pays for, due date, «contra factura, por transferencia a la cuenta de la sección 06» |
 | 9 | Bank block | last section | razón social, RFC, domicilio fiscal, banco, cuenta, CLABE, SWIFT, contacto; verify the CLABE before the first quote to a new client |
-| 10 | Acceptance lines | after the bank block | «Por {razón social del cliente}» and «Por iaGO». The client's side names who authorises: `[Nombre completo]`, `[Cargo]`, `[Firma y fecha]`, each in `<mark>` so it prints yellow in the PDF and the DOCX; the client sees exactly what to fill. Our side is printed (Santiago Álvarez Chamlati · CEO). If the cargo is unknown, leave `[Cargo]`: never invent a title |
+| 10 | Acceptance lines | after the bank block | «Por {razón social del cliente}» and «Por IAGO». The client's side names who authorises: `[Nombre completo]`, `[Cargo]`, `[Firma y fecha]`, each in `<mark>` so it prints yellow in the PDF and the DOCX; the client sees exactly what to fill. Our side is printed (Santiago Álvarez Chamlati · CEO). If the cargo is unknown, leave `[Cargo]`: never invent a title |
 
 ## 3 · The six sections
 
@@ -67,11 +67,11 @@ client must give us goes in the mail, not in the quote.
   de la consultoría, el D de mes de AAAA.»
 - **Vigencia.** «30 días naturales a partir de la fecha de emisión, D de mes de AAAA: hasta el D de mes de AAAA.»
 - **Viáticos.** «Traslados y hospedaje del trabajo en sitio se facturan por separado, a costo, con aprobación
-  previa del cliente. Los alimentos no se facturan: corren por cuenta de iaGO.»
+  previa del cliente. Los alimentos no se facturan: corren por cuenta de IAGO.»
 - **Confidencialidad.** «La información del cliente se utiliza exclusivamente para este trabajo.»
-- **Propiedad (consultoría).** «Los entregables son propiedad del cliente desde su entrega. iaGO conserva sus
+- **Propiedad (consultoría).** «Los entregables son propiedad del cliente desde su entrega. IAGO conserva sus
   métodos y herramientas de uso general.»
 - **Propiedad (desarrollo).** «El código fuente y su documentación son propiedad del cliente desde su entrega
-  y pago. iaGO conserva sus métodos, bibliotecas y herramientas de uso general.»
+  y pago. IAGO conserva sus métodos, bibliotecas y herramientas de uso general.»
 - **Fuera de alcance.** «El desarrollo de la solución no forma parte de esta cotización; se cotiza por separado
   al concluir el diseño.»

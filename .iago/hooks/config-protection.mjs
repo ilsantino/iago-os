@@ -1,4 +1,4 @@
-// iaGO-OS — Config protection hook
+// IAGO-OS — Config protection hook
 // Event: PreToolUse, Matcher: Edit|Write|MultiEdit
 // Blocks edits to protected config files.
 
@@ -67,7 +67,7 @@ async function main() {
       if (content.includes(`"${field}"`)) {
         process.stdout.write(JSON.stringify({
           decision: "block",
-          reason: `iaGO: Blocked edit to package.json field "${field}". Only dependencies/devDependencies edits are allowed.`,
+          reason: `IAGO: Blocked edit to package.json field "${field}". Only dependencies/devDependencies edits are allowed.`,
         }));
         process.exit(2);
       }
@@ -79,10 +79,10 @@ async function main() {
   if (blocked) {
     process.stdout.write(JSON.stringify({
       decision: "block",
-      reason: `iaGO: Blocked edit to protected config file "${blocked}". Modify manually if intended.`,
+      reason: `IAGO: Blocked edit to protected config file "${blocked}". Modify manually if intended.`,
     }));
     process.exit(2);
   }
 }
 
-main().catch((err) => { process.stderr.write("iaGO hook crash: " + (err?.message || "unknown") + "\n"); process.exit(2); });
+main().catch((err) => { process.stderr.write("IAGO hook crash: " + (err?.message || "unknown") + "\n"); process.exit(2); });

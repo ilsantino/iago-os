@@ -1,5 +1,5 @@
 {
-  "name": "iaGO Execute Pipeline",
+  "name": "IAGO Execute Pipeline",
   "nodes": [
     {
       "id": "node-1",
@@ -157,7 +157,7 @@
         "url": "={{ $env.SLACK_WEBHOOK_URL }}",
         "sendBody": true,
         "bodyContentType": "json",
-        "jsonBody": "={{ JSON.stringify({ text: 'iaGO Pipeline Complete', blocks: [{ type: 'section', text: { type: 'mrkdwn', text: '*Plan:* `' + $('Receive Plan').item.json.plan_path + '`\\n*PR:* ' + $('Create PR').item.json.stdout + '\\n*Critical:* ' + $('Parse Review').item.json.critical_count + ' | *Important:* ' + $('Parse Review').item.json.important_count + ' | *Minor:* ' + $('Parse Review').item.json.minor_count } }] }) }}"
+        "jsonBody": "={{ JSON.stringify({ text: 'IAGO Pipeline Complete', blocks: [{ type: 'section', text: { type: 'mrkdwn', text: '*Plan:* `' + $('Receive Plan').item.json.plan_path + '`\\n*PR:* ' + $('Create PR').item.json.stdout + '\\n*Critical:* ' + $('Parse Review').item.json.critical_count + ' | *Important:* ' + $('Parse Review').item.json.important_count + ' | *Minor:* ' + $('Parse Review').item.json.minor_count } }] }) }}"
       }
     }
   ],

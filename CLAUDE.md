@@ -1,4 +1,4 @@
-# iaGO-OS
+# IAGO-OS
 
 3-person AI consultancy (CEO Santiago and CTO Sebas, both on Mac). Stack fixed — `.claude/rules/stack.md`. Backend: AWS Amplify Gen 2 ONLY — never raw CloudFormation/CDK/SAM/Serverless (details: `.claude/rules/aws-amplify.md`).
 
@@ -16,7 +16,7 @@ Consult before any Write to a `.md` path. Heuristic: name the doc's primary read
 | Ops runbook (repeatable how-to) | `.iago/_config/runbooks/{slug}.md` |
 | Recurring review pattern | `.iago/learnings/patterns.md` (append) |
 | Client-specific (any of the above) | `clients/{name}/.iago/{same-taxonomy}/` |
-| Public-facing iaGO-OS docs | `README.md` |
+| Public-facing IAGO-OS docs | `README.md` |
 | Domain-skill reference | `.claude/skills/industry-patterns/references/{domain}.md` |
 | Phase-cycle artifact (vision / roadmap) | `docs/specs/` (paired with `.iago/research/`) |
 | Superseded plan | `.iago/plans/_archive/{YYYY-MM-{slug}}/` (with roadmap pointer) |

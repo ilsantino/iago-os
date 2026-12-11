@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# iaGO home setup for a Mac: one clone of iago-os + this script = Claude Code wired.
+# IAGO home setup for a Mac: one clone of iago-os + this script = Claude Code wired.
 # Idempotent. Copies the global settings and the two CLAUDE.md maps, links skills/agents/rules into ~/.claude,
 # and prints what it did. Run:  bash ~/Developer/iago-os/home/install-mac.sh
 set -euo pipefail

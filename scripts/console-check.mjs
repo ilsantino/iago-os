@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-// iaGO-OS — Console Gate
+// IAGO-OS — Console Gate
 // Starts vite preview, navigates routes with Playwright, captures console errors/warnings.
 // Exit 0 = clean, exit 1 = errors found (JSON array on stdout).
 //
@@ -128,7 +128,7 @@ async function run() {
     process.exit(2);
   }
 
-  // Dynamic import — Playwright is in the client project, not iaGO-OS
+  // Dynamic import — Playwright is in the client project, not IAGO-OS
   let chromium;
   try {
     ({ chromium } = await import("playwright"));

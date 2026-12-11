@@ -1,4 +1,4 @@
-# iaGO-OS runtime state (session-specific, machine-specific) — README is tracked
+# IAGO-OS runtime state (session-specific, machine-specific) — README is tracked
 .iago/state/*
 !.iago/state/README.md
 
@@ -22,7 +22,7 @@ node_modules/
 # Python bytecode from the organize scripts
 scripts/organize/__pycache__/
 
-# Local client projects (not part of iaGO-OS distribution)
+# Local client projects (not part of IAGO-OS distribution)
 clients/
 
 # Hook/scheduler runtime locks (machine-specific)

@@ -101,7 +101,7 @@ callback that the daemon supplies. The bot itself does NOT know how
 to drive any specific shape — the wiring is the daemon's job.
 
 Callback-form rename: the cortextOS upstream uses `appr_*` callback
-IDs. iaGO renames to `approve_allow_*` / `approve_deny_*` for
+IDs. IAGO renames to `approve_allow_*` / `approve_deny_*` for
 clarity and to match the text-form `/approve` command. Inline
 keyboards MUST emit the `approve_*` form. The legacy `appr_*` form is
 NOT accepted.

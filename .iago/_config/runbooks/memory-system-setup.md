@@ -1,6 +1,6 @@
 # Memory System — Setup Guide
 
-This is the cross-session memory stack used in iaGO-OS and on every other Claude Code project. It is layered: each piece does one thing and they compose. Setup once, works everywhere Claude Code runs.
+This is the cross-session memory stack used in IAGO-OS and on every other Claude Code project. It is layered: each piece does one thing and they compose. Setup once, works everywhere Claude Code runs.
 
 Audience: Sebas (Mac). Paths below use macOS conventions. Windows equivalents are noted where they diverge.
 
@@ -207,7 +207,7 @@ You should see all six servers listed with green status.
 
 These auto-write a session digest to Obsidian and a diary entry to MemPalace at the end of every session, plus inject a "use the graph" nudge before raw search.
 
-Copy the two scripts from Santiago's setup. They are at `~/.claude/scripts/session-diary.py` and `~/.claude/scripts/session-obsidian.py` on his machine — ask him to share, or grab from the iaGO-OS shared infra repo if mirrored.
+Copy the two scripts from Santiago's setup. They are at `~/.claude/scripts/session-diary.py` and `~/.claude/scripts/session-obsidian.py` on his machine — ask him to share, or grab from the IAGO-OS shared infra repo if mirrored.
 
 Place them at `~/.claude/scripts/`. Then add to `~/.claude/settings.json`:
 

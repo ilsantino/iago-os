@@ -292,14 +292,14 @@ describe("Phase 2 VPS cutover e2e (opt-in: IAGO_VPS_E2E=1)", () => {
 			// so a HEALTHY daemon logs ZERO `daemon-start` lines to journald — grepping
 			// journald for `daemon-start` is an INVERTED signal that false-FAILs a
 			// healthy daemon. Grep the systemd unit-start line instead. The `Started
-			// .*iaGO-OS v2 daemon` regex matches BOTH the pre-v250 `Started <Description>.`
+			// .*IAGO-OS v2 daemon` regex matches BOTH the pre-v250 `Started <Description>.`
 			// and the newer `Started <unit>.service - <Description>.` formats (Description
-			// = "iaGO-OS v2 daemon — multi-agent runtime" per deploy/iago-os-v2-daemon.service);
+			// = "IAGO-OS v2 daemon — multi-agent runtime" per deploy/iago-os-v2-daemon.service);
 			// it stops before the em-dash so the pattern stays ASCII, and "Started" is not
 			// a substring of "Starting" so the pending-start line is not miscounted.
 			// Window is "last 10 min" — run shortly post-cutover/restart.
 			const r = vps(
-				'journalctl -u iago-os-v2-daemon.service --since "10 minutes ago" --no-pager | grep -cE "Started .*iaGO-OS v2 daemon"',
+				'journalctl -u iago-os-v2-daemon.service --since "10 minutes ago" --no-pager | grep -ciE "Started .*IAGO-OS v2 daemon"',
 			);
 			expect(Number.parseInt(r.stdout, 10)).toBeGreaterThanOrEqual(1);
 		},

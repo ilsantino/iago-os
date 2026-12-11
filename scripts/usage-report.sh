@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# iaGO-OS — Usage Report
+# IAGO-OS — Usage Report
 # Reads .iago/state/usage-log.jsonl from one or more project paths
 # and produces a human-readable usage summary.
 #
@@ -32,12 +32,12 @@ done
 
 if [[ $PROJECTS_FOUND -eq 0 ]]; then
   echo ""
-  echo "No usage logs found. Run some iaGO skills first!"
+  echo "No usage logs found. Run some IAGO skills first!"
   exit 0
 fi
 
 echo ""
-echo "=== iaGO Usage Report ==="
+echo "=== IAGO Usage Report ==="
 echo "  Projects scanned: $PROJECTS_FOUND"
 echo ""
 

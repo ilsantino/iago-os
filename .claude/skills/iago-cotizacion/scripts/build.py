@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble a cotización from its fragments, in the iaGO Señal brand, with the guards accounting asked for.
+"""Assemble a cotización from its fragments, in the IAGO Señal brand, with the guards accounting asked for.
 
     python scripts/build.py --src {fuente}/cotizacion --out {fuente}/cotizacion.html --title "Cotización COT-X-001-2026 · tema"
 
@@ -124,7 +124,7 @@ def main() -> int:
     # The mark is the final horizontal logo (iago-web/workspace/deliverables/2026-09-logo-final,
     # «ΛGENCY GROUP» spanning the full width of IAGO), trimmed to its ink, embedded as a data URI.
     png = base64.b64encode((ASSETS / "iago-logo-horizontal-light.png").read_bytes()).decode("ascii")
-    lockup = f'<img class="lockup" alt="iaGO Agency Group" src="data:image/png;base64,{png}">'
+    lockup = f'<img class="lockup" alt="IAGO Agency Group" src="data:image/png;base64,{png}">'
     body = "".join(p.read_text(encoding="utf-8").rstrip() + "\n" for p in frags)
     body = body.replace("<!--LOCKUP-->", lockup)
     doc = ('<!doctype html>\n<html lang="es" data-theme="light">\n<head>\n<meta charset="utf-8">\n'

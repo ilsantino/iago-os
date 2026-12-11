@@ -1,12 +1,12 @@
 # {{PROJECT_NAME}}
 
-iaGO internal project. All code produced is proprietary to iaGO.
+IAGO internal project. All code produced is proprietary to IAGO.
 Stack is fixed — do not suggest alternatives unless explicitly asked.
 
 ## Proprietary IP
 
 All code, designs, prompts, agent architectures, and documentation produced in
-this project are proprietary to iaGO. Do not:
+this project are proprietary to IAGO. Do not:
 - Reference client-specific implementations from other projects
 - Suggest open-sourcing any component without explicit approval
 - Include third-party code without license verification

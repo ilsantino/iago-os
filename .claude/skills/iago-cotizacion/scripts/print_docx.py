@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Print a built cotización to .docx in the iaGO Señal brand, fonts embedded.
+"""Print a built cotización to .docx in the IAGO Señal brand, fonts embedded.
 
     python scripts/print_docx.py --src fuente/cotizacion.html --out 20261016-rsf-cotizacion-consultoria.docx \
-        --footer "iaGO × Red Sun Farms · COT-RSF-002-2026 · consultoría de costos y rentabilidad"
+        --footer "IAGO × Red Sun Farms · COT-RSF-002-2026 · consultoría de costos y rentabilidad"
 
 Self-contained: python-docx + beautifulsoup4 + lxml + PyMuPDF + Pillow. Reads the HTML that build.py
 assembled (six blocks: header, sections with p / table.done / table.scope / table.amounts / table.kv /

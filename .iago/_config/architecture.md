@@ -1,6 +1,6 @@
 # Architecture
 
-How iaGO-OS works under the hood.
+How IAGO-OS works under the hood.
 
 ## The Problem
 
@@ -14,16 +14,16 @@ Claude Code is powerful but stateless. Every conversation starts fresh. For a co
 
 ## The Solution
 
-iaGO-OS is a configuration layer that lives alongside your code. It doesn't replace Claude Code — it makes Claude Code consistent, persistent, and observable.
+IAGO-OS is a configuration layer that lives alongside your code. It doesn't replace Claude Code — it makes Claude Code consistent, persistent, and observable.
 
 ```
-Your code     +  iaGO-OS layer     =  Structured delivery
+Your code     +  IAGO-OS layer     =  Structured delivery
 (src/, etc.)     (.claude/ + .iago/)
 ```
 
 ## Layers
 
-iaGO-OS is built in six layers, each building on the one below:
+IAGO-OS is built in six layers, each building on the one below:
 
 ```
 ┌─────────────────────────────────────┐
@@ -80,7 +80,7 @@ Agent quality improves across sessions through two learnings files:
 
 ## Source Patterns
 
-iaGO-OS synthesizes patterns from six open-source Claude Code configurations:
+IAGO-OS synthesizes patterns from six open-source Claude Code configurations:
 
 | Source | What we took |
 |--------|-------------|
@@ -91,7 +91,7 @@ iaGO-OS synthesizes patterns from six open-source Claude Code configurations:
 | [The Architect](https://github.com/Hainrixz/the-architect) | Agent-produces-agent-config pattern, blueprint template for project kickoff |
 | [Superpowers](https://github.com/obra/superpowers) | Verification-before-completion discipline, two-stage review, rationalization prevention |
 
-The skill/agent/workflow structure is original iaGO design built on top of these patterns.
+The skill/agent/workflow structure is original IAGO design built on top of these patterns.
 
 ## Config Hierarchy
 
@@ -110,7 +110,7 @@ project/
     agents/             Can override global agents
     rules/              Can override global rules
 
-  .iago/                iaGO state (per-project)
+  .iago/                IAGO state (per-project)
     hooks/              Hook implementations
     state/              Runtime state (sessions, usage, costs)
     plans/              Implementation plans
@@ -152,7 +152,7 @@ SessionStart ──→ PreToolUse ──→ [tool runs] ──→ PostToolUse �
 
 ## Multi-Project Model
 
-iaGO-OS supports multiple concurrent client projects:
+IAGO-OS supports multiple concurrent client projects:
 
 ```
 iago-os/                  Source of truth
@@ -170,7 +170,7 @@ beta-api/                 Client project B
 
 **New project:** `new-client.sh` scaffolds from template, copies hooks, replaces variables, inits git.
 
-**Updates:** `sync-skills.sh --target ../acme-dashboard` syncs skills, agents, and rules from iaGO-OS to an existing project. Use `--dry-run` to preview changes.
+**Updates:** `sync-skills.sh --target ../acme-dashboard` syncs skills, agents, and rules from IAGO-OS to an existing project. Use `--dry-run` to preview changes.
 
 **Global:** `sync-skills.sh --global` installs to `~/.claude/` so skills are available everywhere — even in projects not scaffolded from the template.
 
@@ -192,7 +192,7 @@ The `usage-report.sh` script aggregates this data across projects:
 ./scripts/usage-report.sh ../acme-dashboard ../beta-api
 ```
 
-This data feeds into the future iaGO Dashboard (see `.iago/_config/runbooks/dashboard.md`) — a web UI that makes the system observable without opening a terminal.
+This data feeds into the future IAGO Dashboard (see `.iago/_config/runbooks/dashboard.md`) — a web UI that makes the system observable without opening a terminal.
 
 ## Model Routing
 

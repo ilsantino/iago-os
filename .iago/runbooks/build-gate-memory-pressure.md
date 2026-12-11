@@ -19,7 +19,7 @@ This file holds that answer plus the script to refresh it.
 ## Environment snapshot (2026-04-27, Santiago's box)
 
 Sampled with `Get-CimInstance Win32_OperatingSystem` + `Get-Process` while
-the iaGO orchestrator + multiple Claude sessions were running. This is the
+the IAGO orchestrator + multiple Claude sessions were running. This is the
 operator-typical state, not a clean host.
 
 | Metric                      | Value      |

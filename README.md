@@ -1,4 +1,4 @@
-# iaGO-OS
+# IAGO-OS
 
 <div align="center">
 
@@ -18,13 +18,13 @@
 
 ## What this is
 
-**iaGO-OS is a multi-agent OS** that hosts agents of any execution shape — PTY-based CLI runtimes (Claude Code, Codex, Gemini, opencode), HTTP/SDK programs, MCP-as-agent servers, webhook/event workers, long-running daemons — on a Hostinger VPS reached over Tailscale, controlled from a phone via Telegram, observed through a web dashboard.
+**IAGO-OS is a multi-agent OS** that hosts agents of any execution shape — PTY-based CLI runtimes (Claude Code, Codex, Gemini, opencode), HTTP/SDK programs, MCP-as-agent servers, webhook/event workers, long-running daemons — on a Hostinger VPS reached over Tailscale, controlled from a phone via Telegram, observed through a web dashboard.
 
 It is also the delivery system we use to ship our own client work and to build itself: a Claude Code configuration layer of 37 skills, 12 agent profiles, 8 hooks, and a cross-model review pipeline that gets fresh `claude -p` sessions to plan → implement → build → review → ship under discipline.
 
 > **Two layers, one repo.** The OS (v2) runs on the VPS. The delivery pipeline (v1, still the moat) runs locally and in CI. The OS uses the pipeline to build itself.
 
-**Who it's for:** Our 3-person AI consultancy (iaGO) and any team that wants to make Claude Code into a real delivery system rather than a blank-slate chatbot.
+**Who it's for:** Our 3-person AI consultancy (IAGO) and any team that wants to make Claude Code into a real delivery system rather than a blank-slate chatbot.
 
 ---
 
@@ -107,7 +107,7 @@ Bypass modes:
 > /iago-prfix                                      # Auto-fix PR review comments
 ```
 
-See the [Prerequisites](#prerequisites) section below for tools to install. After cloning, run `./scripts/sync-skills.sh --global` (Linux/macOS/Git Bash) or `.\scripts\sync-skills.ps1 -Global` (PowerShell) to make all iaGO-OS skills available in every Claude Code session. Authenticate Claude (`claude`), AWS (`aws configure`), and GitHub (`gh auth login`) before scaffolding your first project.
+See the [Prerequisites](#prerequisites) section below for tools to install. After cloning, run `./scripts/sync-skills.sh --global` (Linux/macOS/Git Bash) or `.\scripts\sync-skills.ps1 -Global` (PowerShell) to make all IAGO-OS skills available in every Claude Code session. Authenticate Claude (`claude`), AWS (`aws configure`), and GitHub (`gh auth login`) before scaffolding your first project.
 
 ---
 
@@ -186,7 +186,7 @@ See [`.claude/rules/stack.md`](.claude/rules/stack.md) for the authoritative sta
 
 ## Built on
 
-iaGO-OS synthesizes patterns from upstream Claude Code configurations and v2 adopts primitives from cortextOS + Hermes.
+IAGO-OS synthesizes patterns from upstream Claude Code configurations and v2 adopts primitives from cortextOS + Hermes.
 
 | Upstream | What we took |
 |---|---|
@@ -205,10 +205,10 @@ iaGO-OS synthesizes patterns from upstream Claude Code configurations and v2 ado
 | Doc | Covers |
 |---|---|
 | [docs/specs/iago-os-v2-vision.md](docs/specs/iago-os-v2-vision.md) | **Canonical v2 vision** — 5-shape agent taxonomy, phase sequencing, primitive provenance |
-| [.iago/_config/architecture.md](.iago/_config/architecture.md) | How iaGO-OS works under the hood (v1 delivery layer architecture) |
+| [.iago/_config/architecture.md](.iago/_config/architecture.md) | How IAGO-OS works under the hood (v1 delivery layer architecture) |
 | [.claude/rules/execution-pipeline.md](.claude/rules/execution-pipeline.md) | Pipeline stages, workflow phases, async review-fix loop |
 | [.iago/_config/runbooks/github-pipeline-setup.md](.iago/_config/runbooks/github-pipeline-setup.md) | Step-by-step GitHub PAT + Claude OAuth setup for the review-fix loop |
-| [.iago/_config/runbooks/dashboard.md](.iago/_config/runbooks/dashboard.md) | iaGO Dashboard runbook |
+| [.iago/_config/runbooks/dashboard.md](.iago/_config/runbooks/dashboard.md) | IAGO Dashboard runbook |
 | [runtime/README.md](runtime/README.md) | v2 daemon adapter authoring guide |
 | [.claude/rules/available-skills.md](.claude/rules/available-skills.md) | Skill + agent catalog with triggers, args, examples |
 | [.iago/STATE.md](.iago/STATE.md) | Live digest — what shipped, what's in flight, known issues |
@@ -217,4 +217,4 @@ iaGO-OS synthesizes patterns from upstream Claude Code configurations and v2 ado
 
 ## License
 
-Proprietary. Copyright iaGO AI.
+Proprietary. Copyright IAGO AI.

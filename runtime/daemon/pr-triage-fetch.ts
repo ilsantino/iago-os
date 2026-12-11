@@ -82,7 +82,7 @@ function mentionsClaudeIn(text: string): boolean {
  *
  * `issueCount` is the TRUE total of open PRs across the account; `nodes` is
  * capped at the `first: 50` page (the inspected ceiling — see
- * `sanitizePrPayload`). `comments(last: 100)` (not 20): the iaGO pipeline tags
+ * `sanitizePrPayload`). `comments(last: 100)` (not 20): the IAGO pipeline tags
  * @claude via a PR comment that can sit well below the last 20 on a long review
  * thread, so a narrow window would miss the `mentionsClaude` signal.
  */

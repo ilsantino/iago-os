@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Phase 2 VPS deploy artifacts. **NOT executed by the iaGO pipeline.** These files are executed by Santiago at cutover time per `runtime/migration/02-cutover-runbook.md` (ships in Plan 03b). The pipeline's only job for this directory is shipping the artifacts in a buildable + reviewable state; the artifacts themselves run on Santiago's Windows box (Git Bash / WSL) or the Hostinger VPS (Debian 13) over Tailscale SSH.
+Phase 2 VPS deploy artifacts. **NOT executed by the IAGO pipeline.** These files are executed by Santiago at cutover time per `runtime/migration/02-cutover-runbook.md` (ships in Plan 03b). The pipeline's only job for this directory is shipping the artifacts in a buildable + reviewable state; the artifacts themselves run on Santiago's Windows box (Git Bash / WSL) or the Hostinger VPS (Debian 13) over Tailscale SSH.
 
 ## 2. Artifacts
 

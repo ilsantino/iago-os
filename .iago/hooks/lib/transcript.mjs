@@ -1,4 +1,4 @@
-// iaGO-OS — Claude Code transcript JSONL reader
+// IAGO-OS — Claude Code transcript JSONL reader
 // Reads the transcript file, extracts token usage, decisions, and file modifications.
 
 import { readFileSync, existsSync, readdirSync, statSync } from "fs";

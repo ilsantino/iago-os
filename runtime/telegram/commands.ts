@@ -20,7 +20,7 @@
  * rewrite.
  *
  * Callback-form rename note (Plan 06 stress-test PR3): the cortextOS
- * upstream uses `appr_*` callback IDs. iaGO renames to `approve_allow_*`
+ * upstream uses `appr_*` callback IDs. IAGO renames to `approve_allow_*`
  * / `approve_deny_*` for clarity and to match the text-form `/approve`
  * command. Bot code MUST emit the `approve_*` form on inline keyboards;
  * the legacy `appr_*` form is NOT accepted.

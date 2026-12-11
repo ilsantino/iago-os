@@ -1,6 +1,6 @@
 # /etc/systemd/system/iago-os-v2-daemon.service
 #
-# iaGO-OS v2 daemon — multi-agent runtime hosting AgentRuntime adapters
+# IAGO-OS v2 daemon — multi-agent runtime hosting AgentRuntime adapters
 # across 5 shapes (PTY/HTTP-SDK/MCP/Webhook/Daemon). Replaces OpenClaw
 # (which ran as user systemd unit openclaw-gateway.service under
 # user@1001.service for user ilsantino).
@@ -23,7 +23,7 @@
 # runtime/deploy/provision-credentials.sh.
 
 [Unit]
-Description=iaGO-OS v2 daemon — multi-agent runtime
+Description=IAGO-OS v2 daemon — multi-agent runtime
 Documentation=https://github.com/ilsantino/iago-os/blob/main/runtime/README.md
 Documentation=file:///opt/iago-os/runtime/README.md
 After=network-online.target tailscaled.service

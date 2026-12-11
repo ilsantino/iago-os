@@ -3,7 +3,7 @@ name: prompt-optimizer
 description: >-
   Use when building or tuning LLM prompts for client deliverables (chatbots,
   agents, classification, extraction). Not when writing CLAUDE.md rules, agent
-  definitions, or skill files (those follow iaGO conventions, not prompt engineering).
+  definitions, or skill files (those follow IAGO conventions, not prompt engineering).
 ---
 
 
@@ -130,4 +130,4 @@ Display:
 - Does not dispatch agents — orchestrator works inline
 - Claude SDK only — does not optimize for OpenAI, Gemini, or other providers
   unless client explicitly requires it
-- Does not optimize iaGO's own prompts (CLAUDE.md, agent definitions, skill files)
+- Does not optimize IAGO's own prompts (CLAUDE.md, agent definitions, skill files)
