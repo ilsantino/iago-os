@@ -31,7 +31,7 @@
 //  - Round-0 domainsSelected survives into a round-2 re-review as a focus hint.
 
 import assert from 'node:assert'
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
@@ -190,6 +190,75 @@ await test('Tier 2 delegates to the team gate on BOTH the initial review AND the
   assert.ok(!h.calls.some((c) => /^review:/.test(c.label) || /^codex:/.test(c.label)), 'no inline 2-leg in team mode')
   assert.strictEqual(out.fixRounds, 1, 'one fix round ran')
   assert.strictEqual(out.reviewVerdict, 'PASS', 'final verdict from the clean re-review')
+})
+
+// The Workflow tool loads a nested scriptPath only from inside the session's own folders
+// (working directory or an added directory; symlinks resolved, hard links refused). From a
+// client repo the iago-os path is refused, and the delegation then fails closed AFTER
+// implement + build + commit (2026-12-11). So the gate's location comes from an argument:
+// the skills pass the folder scripts/sync-workflows.sh copied the scripts into.
+await test('the team gate is loaded from args.workflowsDir on BOTH the initial review AND the fix-loop re-review', async () => {
+  const teamGate = (n) =>
+    n === 1
+      ? { clean: false, blocking: 1, gateStatus: 'COMPLETE', verdict: 'FAIL', codexSource: 'codex', verificationSameFamily: true, verificationDegraded: false, findings: [{ severity: 'Critical', summary: 'boom', by: 'opus' }] }
+      : { clean: true, blocking: 0, gateStatus: 'COMPLETE', verdict: 'PASS', codexSource: 'codex', verificationSameFamily: true, verificationDegraded: false, findings: [] }
+  const h = makeHarness(stageRules(TIER2_PLAN), teamGate)
+  const wf = buildWorkflow()
+  await wf(h.agent, h.parallel, null, h.log, h.phase, { ...baseArgs, workflowsDir: '/repo/.iago/state/wf' }, null, h.workflow)
+
+  assert.strictEqual(h.workflowCalls.length, 2, 'team gate invoked twice (initial + re-review)')
+  for (const c of h.workflowCalls) {
+    assert.strictEqual(c.ref.scriptPath, '/repo/.iago/state/wf/dual-adversarial.js', 'the gate is loaded from the synced copies, not from iagoRoot')
+    // iagoRoot still travels to the gate: it resolves review-checks modules, not the script.
+    assert.strictEqual(c.wargs.iagoRoot, '/iago', 'iagoRoot is still forwarded to the gate unchanged')
+  }
+})
+
+await test('args.workflowsDir tolerates a trailing slash; a missing or blank one falls back to <iagoRoot>/.claude/workflows', async () => {
+  const teamGate = () => ({
+    clean: true, blocking: 0, gateStatus: 'COMPLETE', verdict: 'PASS', codexSource: 'codex',
+    verificationSameFamily: true, verificationDegraded: false, findings: [],
+  })
+  const gatePath = async (extraArgs) => {
+    const h = makeHarness(stageRules(TIER2_PLAN), teamGate)
+    await buildWorkflow()(h.agent, h.parallel, null, h.log, h.phase, { ...baseArgs, ...extraArgs }, null, h.workflow)
+    assert.strictEqual(h.workflowCalls.length, 1, 'team gate invoked once (clean initial review)')
+    return h.workflowCalls[0].ref.scriptPath
+  }
+  assert.strictEqual(await gatePath({ workflowsDir: '/repo/.iago/state/wf/' }), '/repo/.iago/state/wf/dual-adversarial.js', 'trailing slash does not double up')
+  // A run from inside iago-os with no sync step keeps working exactly as before.
+  assert.strictEqual(await gatePath({}), '/iago/.claude/workflows/dual-adversarial.js', 'absent → iagoRoot default')
+  assert.strictEqual(await gatePath({ workflowsDir: '' }), '/iago/.claude/workflows/dual-adversarial.js', 'empty string → iagoRoot default')
+  assert.strictEqual(await gatePath({ workflowsDir: '   ' }), '/iago/.claude/workflows/dual-adversarial.js', 'blank → iagoRoot default')
+  assert.strictEqual(await gatePath({ workflowsDir: 42 }), '/iago/.claude/workflows/dual-adversarial.js', 'non-string → iagoRoot default')
+})
+
+await test('every skill and rule that runs this pipeline passes workflowsDir', () => {
+  // Source-level drift guard. Without workflowsDir the nested gate falls back to
+  // <iagoRoot>/.claude/workflows, which Claude Code refuses from any repo but iago-os, and
+  // it is refused LATE: at the review stage, after the code is written and committed.
+  const claudeDir = join(__dirname, '..')
+  const files = [
+    ...readdirSync(join(claudeDir, 'rules'))
+      .filter((f) => f.endsWith('.md'))
+      .map((f) => join(claudeDir, 'rules', f)),
+    ...readdirSync(join(claudeDir, 'skills'), { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => join(claudeDir, 'skills', d.name, 'SKILL.md'))
+      .filter((f) => existsSync(f)),
+  ]
+  const marker = 'scriptPath: "<WF_DIR>/execute-pipeline.js"'
+  let calls = 0
+  for (const file of files) {
+    const text = readFileSync(file, 'utf8')
+    for (let i = text.indexOf(marker); i !== -1; i = text.indexOf(marker, i + 1)) {
+      calls++
+      const end = text.indexOf('})', i)
+      const call = text.slice(i, end === -1 ? i + 800 : end)
+      assert.ok(call.includes('workflowsDir: "<WF_DIR>"'), `${file}: a pipeline call without workflowsDir`)
+    }
+  }
+  assert.ok(calls > 0, 'found at least one documented pipeline call to check')
 })
 
 await test('team delegation forwards lenses:"auto" → dual-adversarial.js AUTO path (NOT explicit [], which skips the load-bearing lenses + INCOMPLETE guard)', async () => {

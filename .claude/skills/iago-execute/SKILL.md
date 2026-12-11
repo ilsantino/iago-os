@@ -22,9 +22,9 @@ notified automatically (no log polling).
 - At least one `.iago/plans/{NN}-{slug}-*.md` must exist for the target phase.
   If not, STOP: "No plans found. Run `/iago-plan {slug}` first."
 - `.claude/workflows/execute-pipeline.js` must exist in the iago-os root.
-- When invoking from a client project directory, set `IAGO_OS_ROOT` to the
-  iago-os installation path (e.g., `export IAGO_OS_ROOT=~/dev/iago-os`).
-  `git rev-parse --show-toplevel` resolves to the client root, not iago-os.
+- `IAGO_OS_ROOT` names the iago-os checkout (the `home/` settings set it); unset,
+  the skill uses `~/Developer/iago-os`. Never derive it from
+  `git rev-parse --show-toplevel`: in a client repo that is the client root.
 
 ## Arguments
 
@@ -71,16 +71,28 @@ The pipeline is the harness-native **Workflow** at
 Resolve its absolute path via Bash:
 
 ```bash
-# Set IAGO_OS_ROOT env var, or auto-detect via git.
-IAGO_ROOT="${IAGO_OS_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null)}"
+# The iago-os checkout: IAGO_OS_ROOT, else ~/Developer/iago-os.
+IAGO_ROOT="${IAGO_OS_ROOT:-$HOME/Developer/iago-os}"
 WF="$IAGO_ROOT/.claude/workflows/execute-pipeline.js"
 if [[ -z "$IAGO_ROOT" || ! -f "$WF" ]]; then
   echo "ERROR: Cannot resolve iago-os root / workflow. Set IAGO_OS_ROOT env var." >&2; exit 1
 fi
-echo "WF=$WF"   # absolute path to pass as the Workflow scriptPath
 ```
 
 `PROJECT_DIR` = the client project directory (where `.iago/` lives), absolute.
+
+Claude Code loads a `scriptPath` only from inside the session's own folders, so sync the
+workflow scripts into the project and run the copies. The block is the same in every skill
+(details in `.claude/rules/execution-pipeline.md`, "Loading a workflow script"); put
+`PROJECT_DIR` in place of `<repo or worktree root>`. It prints the two literals the
+Workflow calls below need, `IAGO_ROOT` and `WF_DIR`:
+
+```bash
+IAGO_ROOT="${IAGO_OS_ROOT:-$HOME/Developer/iago-os}"; PROJECT_DIR="<repo or worktree root>"   # same Bash call: variables do not outlive it
+WF_DIR="$(bash "$IAGO_ROOT/scripts/sync-workflows.sh" "$PROJECT_DIR")" && echo "IAGO_ROOT=$IAGO_ROOT" && echo "WF_DIR=$WF_DIR"
+```
+
+Non-zero exit → STOP and relay its message. Never copy or edit a workflow script by hand.
 
 ### 3. Git sync
 
@@ -110,11 +122,12 @@ Opus stress agent — fail-safe toward more review).
 
 ```
 Workflow({
-  scriptPath: "<WF>",                      // .claude/workflows/execute-pipeline.js (absolute)
+  scriptPath: "<WF_DIR>/execute-pipeline.js",   // the synced copy from step 2
   args: {
     plan: "<absolute plan path>",
     projectDir: "<absolute PROJECT_DIR>",
     iagoRoot: "<IAGO_ROOT>",
+    workflowsDir: "<WF_DIR>",              // where the pipeline loads its nested team gate
     noTag: <true ONLY if --no-review was passed, else omit>,
     skipStress: <true ONLY if the plan has a `## Stress Test` section, else omit>
   }
@@ -174,7 +187,7 @@ the human merges:
 
 ```
 Workflow({
-  scriptPath: "<IAGO_ROOT>/.claude/workflows/dual-adversarial.js",
+  scriptPath: "<WF_DIR>/dual-adversarial.js",
   args: { projectDir: "<PROJECT_DIR>", iagoRoot: "<IAGO_ROOT>", base: "<PR base, e.g. origin/main>", prNumber: "<#>", mode: "team" }
 })
 ```

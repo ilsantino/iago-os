@@ -62,16 +62,25 @@ The single-task plans this skill writes have no `## Stress Test` section, so thi
 normally prints `run` and the flag is omitted — stress still runs.
 ```
 Workflow({
-  scriptPath: "<IAGO_ROOT>/.claude/workflows/execute-pipeline.js",
+  scriptPath: "<WF_DIR>/execute-pipeline.js",
   args: {
     plan: "<abs>/.iago/plans/sdd-{slug}-{N}.md",
     projectDir: "{dir}",
     iagoRoot: "<IAGO_ROOT>",
+    workflowsDir: "<WF_DIR>",
     skipStress: <true ONLY if the plan has a `## Stress Test` section, else omit>
   }
 })
 ```
-(`IAGO_ROOT` = `${IAGO_OS_ROOT:-$(git rev-parse --show-toplevel)}`.) The Workflow
+`WF_DIR` is the synced copy of the workflow scripts inside the project and `IAGO_ROOT`
+the iago-os checkout. Get both once, before the first call, and STOP on a non-zero exit.
+The block is the same in every skill (details in `.claude/rules/execution-pipeline.md`,
+"Loading a workflow script"); put `{dir}` in place of `<repo or worktree root>`:
+```bash
+IAGO_ROOT="${IAGO_OS_ROOT:-$HOME/Developer/iago-os}"; PROJECT_DIR="<repo or worktree root>"   # same Bash call: variables do not outlive it
+WF_DIR="$(bash "$IAGO_ROOT/scripts/sync-workflows.sh" "$PROJECT_DIR")" && echo "IAGO_ROOT=$IAGO_ROOT" && echo "WF_DIR=$WF_DIR"
+```
+The Workflow
 handles implement → build gate → commit → dual adversarial (Opus ∥ Codex) → fix → PR
 per task — replacing the deprecated `scripts/execute-pipeline.sh`. Skip "3. Review",
 "4. Handle review findings", and "4b. Codex adversarial review gate (mandatory)" since

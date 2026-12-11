@@ -99,12 +99,17 @@ base: main
 
 Determine the project directory (repo root or client project dir).
 
-Resolve the workflow path, then invoke the **Workflow tool** (this skill invocation
-is the authorization to call Workflow):
+Sync the workflow scripts into the project, then invoke the **Workflow tool** on the
+copy (this skill invocation is the authorization to call Workflow). Claude Code loads a
+`scriptPath` only from inside the session's own folders. The block is the same in every
+skill (details in `.claude/rules/execution-pipeline.md`, "Loading a workflow script"); put
+the project directory in place of `<repo or worktree root>`. It prints the two literals
+the Workflow calls below need, `IAGO_ROOT` and `WF_DIR`:
 ```bash
-IAGO_ROOT="${IAGO_OS_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null)}"
-echo "$IAGO_ROOT/.claude/workflows/execute-pipeline.js"   # absolute scriptPath
+IAGO_ROOT="${IAGO_OS_ROOT:-$HOME/Developer/iago-os}"; PROJECT_DIR="<repo or worktree root>"   # same Bash call: variables do not outlive it
+WF_DIR="$(bash "$IAGO_ROOT/scripts/sync-workflows.sh" "$PROJECT_DIR")" && echo "IAGO_ROOT=$IAGO_ROOT" && echo "WF_DIR=$WF_DIR"
 ```
+Non-zero exit → STOP and relay its message. Never copy or edit a workflow script by hand.
 
 Before the Workflow call, grep the plan for a line-anchored `## Stress Test` heading
 and pass `skipStress: true` only when present (otherwise OMIT it — the Workflow uses
@@ -117,11 +122,12 @@ Quick plans are written WITHOUT a `## Stress Test` section, so this normally pri
 
 ```
 Workflow({
-  scriptPath: "<IAGO_ROOT>/.claude/workflows/execute-pipeline.js",
+  scriptPath: "<WF_DIR>/execute-pipeline.js",
   args: {
     plan: "<absolute plan path>",
     projectDir: "<absolute project dir>",
     iagoRoot: "<IAGO_ROOT>",
+    workflowsDir: "<WF_DIR>",
     noTag: <true ONLY if --no-tag was passed, else omit>,
     skipStress: <true ONLY if the plan has a `## Stress Test` section, else omit>
   }
@@ -150,7 +156,7 @@ When the run returned `asyncReview: "SKIPPED_LOOP_CHANGE"` (the PR changes `clau
 or `claude-review-fix.yml`, so no @claude tag and no async loop), run it at once and
 tell Santiago it is the PR's only review:
 ```
-Workflow({ scriptPath: "<IAGO_ROOT>/.claude/workflows/dual-adversarial.js",
+Workflow({ scriptPath: "<WF_DIR>/dual-adversarial.js",
            args: { projectDir: "<dir>", iagoRoot: "<IAGO_ROOT>", base: "origin/main", prNumber: "<#>", mode: "team" } })
 ```
 `mode: "team"` is REQUIRED — the pre-merge gate always runs Team depth (skeptic

@@ -2,14 +2,33 @@
 
 Review pipeline = harness-native Workflow `.claude/workflows/execute-pipeline.js`: 8 local stages + async GitHub review-fix loop + post-async dual-adversarial gate. Only `/iago-fast` (≤3 files, trivial) skips it.
 
+## Loading a workflow script (every Workflow call)
+
+Claude Code loads a `scriptPath`, top-level or nested `workflow()`, only from inside the session's own folders (the working directory or an added directory); symlinks are resolved first and hard-linked files refused. From any repo but iago-os, `<IAGO_ROOT>/.claude/workflows/*.js` is therefore refused. One invocation everywhere, iago-os included: sync, then call the copy. The block is the same in every skill, byte for byte (`scripts/test-sync-workflows.sh` checks it).
+
+```bash
+IAGO_ROOT="${IAGO_OS_ROOT:-$HOME/Developer/iago-os}"; PROJECT_DIR="<repo or worktree root>"   # same Bash call: variables do not outlive it
+WF_DIR="$(bash "$IAGO_ROOT/scripts/sync-workflows.sh" "$PROJECT_DIR")" && echo "IAGO_ROOT=$IAGO_ROOT" && echo "WF_DIR=$WF_DIR"
+```
+
+```
+Workflow({ scriptPath: "<WF_DIR>/<script>.js", args: { iagoRoot: "<IAGO_ROOT>", ... } })
+```
+
+`PROJECT_DIR` is the root of the repo or worktree the session works in, so the copies land inside the session's own folders. A session started in a subdirectory of the repo needs that root as an added directory, or the load is still refused. The two printed values are the literals for `scriptPath` and `args.iagoRoot` (to run a feature worktree's own scripts, put that worktree in `IAGO_ROOT`).
+
+`sync-workflows.sh` copies every `.claude/workflows/*.js` to `<PROJECT_DIR>/.iago/state/wf/`, byte for byte, on each run and prints that folder. There is one copy folder per project: do not sync it from a second iago-os checkout while a run is using it. Non-zero exit → stop and relay its message (66: git would see the copies; the message carries the one-line fix). Never copy a script by hand, edit a path inside one, or point `scriptPath` at `<IAGO_ROOT>`.
+
 ## Invocation (required)
 
 `/iago-execute`, `/iago-quick`, `/subagent-driven-development --pipeline` invoke the Workflow once per plan:
 
 ```
-Workflow({ scriptPath: "<IAGO_ROOT>/.claude/workflows/execute-pipeline.js",
-           args: { plan, projectDir, iagoRoot, noTag? } })
+Workflow({ scriptPath: "<WF_DIR>/execute-pipeline.js",
+           args: { plan, projectDir, iagoRoot, workflowsDir: "<WF_DIR>", noTag? } })
 ```
+
+`workflowsDir` is where the pipeline loads its nested team gate from.
 
 **Never read a plan and implement it yourself** — that bypasses the pipeline. Invoke the skill; it calls the Workflow.
 
@@ -57,7 +76,7 @@ Phase plans run sequentially STACKED (one git-sync to main before plan 1). Revie
 After CI reports CLEAN, run the final pre-merge gate in-session:
 
 ```
-Workflow({ scriptPath: "<IAGO_ROOT>/.claude/workflows/dual-adversarial.js",
+Workflow({ scriptPath: "<WF_DIR>/dual-adversarial.js",
            args: { projectDir, iagoRoot, base: "origin/<PR base branch>", prNumber, mode } })
 ```
 

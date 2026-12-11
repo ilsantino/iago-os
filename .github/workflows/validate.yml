@@ -36,6 +36,15 @@ jobs:
       # The harness drives real throwaway repos — git + bash only, no npm install needed.
       - name: pipeline-wip-restore behavioral tests
         run: bash scripts/test-pipeline-wip-restore.sh
+      # sync-workflows.sh is what lets a workflow run from any repo but this one: Claude Code
+      # loads a scriptPath only from inside the session's own folders, so the skills run
+      # copies. A copy that drifts, that git can see, or that is a link fails far from here,
+      # mid-run in a client repo. Real throwaway repos and worktrees, git + bash only.
+      # (`bash -n a b` parses only `a`, so each file gets its own call.)
+      - name: sync-workflows behavioral tests
+        run: |
+          for f in scripts/sync-workflows.sh scripts/test-sync-workflows.sh; do bash -n "$f" || exit 1; done
+          bash scripts/test-sync-workflows.sh
       # The Stop hooks are the capture layer the whole learning loop reads from, and
       # both of their historic defects (mtime transcript selection, flat entry schema)
       # failed SILENTLY — no error, just empty output for months. Only a behavioral

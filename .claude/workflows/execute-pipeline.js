@@ -22,6 +22,12 @@ export const meta = {
 //   plan:       absolute path to the plan .md (required)
 //   projectDir: absolute path to the repo the plan operates on (required)
 //   iagoRoot:   absolute path to the iago-os install (for review-checks modules)
+//   workflowsDir: absolute path of the folder to load the nested team gate
+//               (dual-adversarial.js) from. The skills pass the folder that
+//               scripts/sync-workflows.sh copied the workflow scripts into
+//               (<projectDir>/.iago/state/wf). Optional: defaults to
+//               <iagoRoot>/.claude/workflows, which loads only when the session's own
+//               folders include iago-os.
 //   noTag:      true → create PR but do not tag @claude (suppress async loop)
 //   noPr:       true → stacked local commit on the current branch, no PR (implies noTag)
 //   skipStress: true → the plan already carries a "## Stress Test" section (the skill
@@ -49,6 +55,16 @@ const A = parseArgs(args)
 const plan = A.plan
 const projectDir = A.projectDir
 const iagoRoot = A.iagoRoot
+// Where the nested team gate is loaded from. The Workflow tool loads a nested scriptPath
+// only from inside the session's own folders (the working directory or an added directory;
+// symlinks are resolved first, hard links refused), so from a client repo the iago-os path
+// is refused and the Tier 2/3 delegation fails closed after implement + build + commit.
+// The caller therefore passes the folder it synced the scripts into; nobody edits a path
+// in a script by hand.
+const workflowsDir =
+  typeof A.workflowsDir === 'string' && A.workflowsDir.trim()
+    ? A.workflowsDir.trim().replace(/[\\/]+$/, '')
+    : `${iagoRoot}/.claude/workflows`
 const noPr = !!A.noPr
 const noTag = noPr || !!A.noTag
 
@@ -680,7 +696,7 @@ async function runDualAdversarial(label, isReReview, stressBlock, preImplSha, op
     let da
     try {
       da = await workflow(
-        { scriptPath: `${iagoRoot}/.claude/workflows/dual-adversarial.js` },
+        { scriptPath: `${workflowsDir}/dual-adversarial.js` },
         // Forward stressBlock + isReReview so the team gate enforces the SAME stress-note
         // coverage and re-review integrity check as the inline 2-leg — a delegated Tier 2/3
         // review must not be SHALLOWER than the Tier-1 path on either dimension.
